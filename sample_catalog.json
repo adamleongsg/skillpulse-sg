@@ -1,0 +1,271 @@
+{
+  "jobs": [
+    {
+      "title": "Full-Stack Python & Smart Nation Engineer",
+      "company": "GovTech Partner Labs",
+      "sector": "Public Sector Tech",
+      "district": "One-North / Fusionopolis",
+      "work_mode": "Hybrid",
+      "salary_min_sgd": 7200,
+      "salary_max_sgd": 10200,
+      "summary": "Ship accessible citizen-first digital services integrated with secure identity and digital credential services.",
+      "required_skills": [
+        {
+          "name": "Python",
+          "weight": 2.0,
+          "category": "core"
+        },
+        {
+          "name": "Docker",
+          "weight": 1.4,
+          "category": "cloud"
+        },
+        {
+          "name": "SQL",
+          "weight": 1.4,
+          "category": "core"
+        },
+        {
+          "name": "CI/CD",
+          "weight": 1.2,
+          "category": "cloud"
+        },
+        {
+          "name": "Stakeholder Alignment",
+          "weight": 1.2,
+          "category": "soft"
+        }
+      ]
+    },
+    {
+      "title": "Cloud Security & DevSecOps Specialist",
+      "company": "Sentosa Digital Bank",
+      "sector": "Digital Banking",
+      "district": "Raffles Place / CBD",
+      "work_mode": "Hybrid",
+      "salary_min_sgd": 9200,
+      "salary_max_sgd": 13500,
+      "summary": "Embed zero-trust policies, MAS TRM compliance automation, and container security across Kubernetes production workloads.",
+      "required_skills": [
+        {
+          "name": "Kubernetes",
+          "weight": 2.0,
+          "category": "cloud"
+        },
+        {
+          "name": "Cloud Security",
+          "weight": 2.2,
+          "category": "cloud"
+        },
+        {
+          "name": "Azure",
+          "weight": 1.6,
+          "category": "cloud"
+        },
+        {
+          "name": "Python",
+          "weight": 1.3,
+          "category": "core"
+        },
+        {
+          "name": "CI/CD",
+          "weight": 1.2,
+          "category": "cloud"
+        }
+      ]
+    },
+    {
+      "title": "AI Product & Data Analytics Lead",
+      "company": "Merlion HealthTech",
+      "sector": "HealthTech & Analytics",
+      "district": "Marina Bay / CBD",
+      "work_mode": "Hybrid",
+      "salary_min_sgd": 6800,
+      "salary_max_sgd": 9200,
+      "summary": "Translate national clinical & patient insights into executive Power BI dashboards and predictive adoption funnels.",
+      "required_skills": [
+        {
+          "name": "SQL",
+          "weight": 2.0,
+          "category": "core"
+        },
+        {
+          "name": "Data Analytics",
+          "weight": 2.0,
+          "category": "core"
+        },
+        {
+          "name": "Python",
+          "weight": 1.5,
+          "category": "core"
+        },
+        {
+          "name": "Power BI",
+          "weight": 1.5,
+          "category": "core"
+        },
+        {
+          "name": "Stakeholder Alignment",
+          "weight": 1.2,
+          "category": "soft"
+        }
+      ]
+    },
+    {
+      "title": "Applied AI & Python Solutions Engineer",
+      "company": "LionPay Singapore",
+      "sector": "FinTech & AI",
+      "district": "Marina Bay / CBD",
+      "work_mode": "Hybrid",
+      "salary_min_sgd": 8000,
+      "salary_max_sgd": 12000,
+      "summary": "Build MAS-compliant GenAI risk workflows, Python microservices, and real-time fraud scoring APIs for ASEAN payments.",
+      "required_skills": [
+        {
+          "name": "Python",
+          "weight": 2.2,
+          "category": "core"
+        },
+        {
+          "name": "LLM / GenAI",
+          "weight": 2.0,
+          "category": "core"
+        },
+        {
+          "name": "FastAPI",
+          "weight": 1.5,
+          "category": "core"
+        },
+        {
+          "name": "SQL",
+          "weight": 1.2,
+          "category": "core"
+        },
+        {
+          "name": "Docker",
+          "weight": 1.0,
+          "category": "cloud"
+        }
+      ]
+    },
+    {
+      "title": "Senior Platform & DevOps Engineer (Azure / AKS)",
+      "company": "CloudSG Pte Ltd",
+      "sector": "Cloud & Infrastructure",
+      "district": "One-North / Buona Vista",
+      "work_mode": "Hybrid",
+      "salary_min_sgd": 8500,
+      "salary_max_sgd": 11500,
+      "summary": "Architect resilient Southeast Asia clusters, automate Terraform IaC pipelines, and mentor Singapore engineering squads.",
+      "required_skills": [
+        {
+          "name": "Kubernetes",
+          "weight": 2.0,
+          "category": "cloud"
+        },
+        {
+          "name": "Azure",
+          "weight": 2.0,
+          "category": "cloud"
+        },
+        {
+          "name": "Terraform",
+          "weight": 1.8,
+          "category": "cloud"
+        },
+        {
+          "name": "Python",
+          "weight": 1.5,
+          "category": "core"
+        },
+        {
+          "name": "CI/CD",
+          "weight": 1.2,
+          "category": "cloud"
+        },
+        {
+          "name": "Docker",
+          "weight": 1.0,
+          "category": "cloud"
+        }
+      ]
+    }
+  ],
+  "courses": [
+    {
+      "title": "Modern Python APIs with FastAPI & SQL Performance",
+      "provider": "NUS-ISS",
+      "duration": "3 Days • Hybrid",
+      "full_fee_sgd": 1950.0,
+      "seats_total": 25,
+      "next_intake": "Dec 16 • Hybrid",
+      "levelup_eligible": true,
+      "wsg_ccp": false,
+      "skills_covered": [
+        "FastAPI",
+        "Python",
+        "SQL"
+      ]
+    },
+    {
+      "title": "Cloud Security Architecture & MAS TRM DevSecOps",
+      "provider": "SIT Continuing Education",
+      "duration": "4 Days • Hybrid",
+      "full_fee_sgd": 2900.0,
+      "seats_total": 20,
+      "next_intake": "Dec 10 • Punggol Digital District",
+      "levelup_eligible": true,
+      "wsg_ccp": true,
+      "skills_covered": [
+        "Cloud Security",
+        "Kubernetes",
+        "Docker"
+      ]
+    },
+    {
+      "title": "Executive Power BI & Data Storytelling for Decision Makers",
+      "provider": "NTUC LearningHub",
+      "duration": "2 Days • Live Online",
+      "full_fee_sgd": 1450.0,
+      "seats_total": 30,
+      "next_intake": "Dec 03 • Live Online",
+      "levelup_eligible": true,
+      "wsg_ccp": false,
+      "skills_covered": [
+        "Power BI",
+        "Data Analytics",
+        "SQL"
+      ]
+    },
+    {
+      "title": "Applied Generative AI & LLM Engineering in Python",
+      "provider": "SMU Academy",
+      "duration": "5 Weeks • Part-Time",
+      "full_fee_sgd": 3600.0,
+      "seats_total": 30,
+      "next_intake": "Dec 14 • Bras Basah",
+      "levelup_eligible": true,
+      "wsg_ccp": true,
+      "skills_covered": [
+        "LLM / GenAI",
+        "Python",
+        "FastAPI"
+      ]
+    },
+    {
+      "title": "Infrastructure as Code with Terraform & Azure Cloud",
+      "provider": "NUS-ISS",
+      "duration": "3 Days • Hybrid",
+      "full_fee_sgd": 2400.0,
+      "seats_total": 24,
+      "next_intake": "Dec 07 • Kent Ridge & Online",
+      "levelup_eligible": true,
+      "wsg_ccp": false,
+      "skills_covered": [
+        "Terraform",
+        "Azure",
+        "CI/CD"
+      ]
+    }
+  ]
+}

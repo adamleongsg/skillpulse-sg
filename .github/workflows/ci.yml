@@ -1,0 +1,31 @@
+name: SkillPulse CI
+on:
+  push:
+  pull_request:
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Compile Python
+        run: python -m compileall -q app.py database.py matcher.py resume_parser.py event_bus.py qr_generator.py
+      - name: Integration tests
+        run: python -m unittest discover -s tests -v
+      - name: Check JavaScript syntax
+        run: node --check static/app.js
+      - name: Build Docker image
+        run: docker build -t skillpulse:ci .
+      - name: Container health smoke test
+        run: |
+          docker run -d --name skillpulse-ci -p 127.0.0.1:8080:8080 skillpulse:ci
+          trap 'docker logs skillpulse-ci; docker rm -f skillpulse-ci' EXIT
+          for i in $(seq 1 20); do
+            if curl -fsS http://127.0.0.1:8080/api/health; then exit 0; fi
+            sleep 1
+          done
+          exit 1

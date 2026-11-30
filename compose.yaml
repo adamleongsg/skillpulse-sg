@@ -1,0 +1,13 @@
+services:
+  app:
+    build: .
+    ports:
+      - "127.0.0.1:8080:8080"
+    environment:
+      SKILLPULSE_SECURE_COOKIE: "0"
+      SKILLPULSE_PUBLIC_URL: "http://localhost:8080/"
+    volumes:
+      - skillpulse-data:/app/data
+    restart: unless-stopped
+volumes:
+  skillpulse-data:
