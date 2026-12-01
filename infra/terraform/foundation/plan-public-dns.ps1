@@ -1,4 +1,4 @@
-﻿# Stage 8B Public DNS provisioning plan only. Never apply or destroy. Use the original student operator.
+# Stage 8B Public DNS provisioning plan only. Never apply or destroy. Use the original student operator.
 $ErrorActionPreference = 'Stop'
 Push-Location $PSScriptRoot
 try {
@@ -76,4 +76,3 @@ try {
     Remove-Item Env:TF_VAR_vm_ssh_source_cidr -ErrorAction SilentlyContinue
     Pop-Location
 }
-
