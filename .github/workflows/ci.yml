@@ -7,25 +7,46 @@ permissions:
 jobs:
   test:
     runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: skillpulse_test
+          POSTGRES_PASSWORD: CIOnlyDisposablePassword
+          POSTGRES_DB: skillpulse_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U skillpulse_test -d skillpulse_test"
+          --health-interval 5s --health-timeout 5s --health-retries 12
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-python@v6
         with:
           python-version: '3.12'
+      - name: Install dependencies
+        run: python -m pip install -r requirements.txt
       - name: Compile Python
         run: python -m compileall -q app.py database.py matcher.py resume_parser.py event_bus.py qr_generator.py
-      - name: Integration tests
+      - name: SQLite regression tests
+        run: python -m unittest discover -s tests -v
+      - name: PostgreSQL integration tests
+        env:
+          SKILLPULSE_TEST_DATABASE_URL: postgresql://skillpulse_test:CIOnlyDisposablePassword@localhost:5432/skillpulse_test
         run: python -m unittest discover -s tests -v
       - name: Check JavaScript syntax
         run: node --check static/app.js
-      - name: Build Docker image
-        run: docker build -t skillpulse:ci .
-      - name: Container health smoke test
+      - name: Build and start Compose stack
+        env:
+          POSTGRES_PASSWORD: CIOnlyLocalComposePassword
+        run: docker compose up --build -d --wait --wait-timeout 120
+      - name: PostgreSQL container health smoke test
         run: |
-          docker run -d --name skillpulse-ci -p 127.0.0.1:8080:8080 skillpulse:ci
-          trap 'docker logs skillpulse-ci; docker rm -f skillpulse-ci' EXIT
-          for i in $(seq 1 20); do
-            if curl -fsS http://127.0.0.1:8080/api/health; then exit 0; fi
-            sleep 1
-          done
-          exit 1
+          curl -fsS http://127.0.0.1:8080/api/health | python -c 'import json,sys; x=json.load(sys.stdin); assert x["status"]=="ok" and x["database"]=="postgresql"; print(x)'
+      - name: Show Compose logs and clean up disposable resources
+        if: always()
+        env:
+          POSTGRES_PASSWORD: CIOnlyLocalComposePassword
+        run: |
+          docker compose logs --tail 100
+          docker compose down -v
