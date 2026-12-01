@@ -4,7 +4,7 @@ ENV PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1 HOST=0.0.0.0 PORT=8080 SKILLPUL
 RUN groupadd --system appuser && useradd --system --gid appuser --home-dir /app appuser && mkdir -p /app/data && chown appuser:appuser /app/data
 COPY requirements.txt ./
 RUN pip install --no-cache-dir -r requirements.txt
-COPY --chown=appuser:appuser app.py database.py matcher.py resume_parser.py event_bus.py qr_generator.py sample_catalog.json ./
+COPY --chown=appuser:appuser app.py database.py secrets_manager.py matcher.py resume_parser.py event_bus.py qr_generator.py sample_catalog.json ./
 COPY --chown=appuser:appuser static ./static
 COPY --chown=appuser:appuser templates ./templates
 USER appuser

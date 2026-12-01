@@ -1,8 +1,8 @@
-# SkillPulse SG 3.0 — PostgreSQL upgrade
+# SkillPulse SG 3.1 — PostgreSQL + Azure Key Vault
 
 Career & Skills Development Platform — Generation Singapore Cloud Support & DevOps capstone edition.
 
-This is a runnable refactor of the supplied `skill_pulse.zip`, not a static prototype. It retains the original deterministic matching, resume skill scanner, event bus, QR generator and sample job/course catalogue. Authentication, persistence and UI were redesigned in 2.0. Version 3.0 adds PostgreSQL support while retaining the UI and business features. The original project and previous database volumes are untouched.
+This is a runnable refactor of the supplied `skill_pulse.zip`, not a static prototype. It retains the original deterministic matching, resume skill scanner, event bus, QR generator and sample job/course catalogue. Authentication, persistence and UI were redesigned in 2.0. Version 3.0 adds PostgreSQL support while retaining the UI and business features. Version 3.1 adds explicit Azure mode, system-assigned Managed Identity, Key Vault password retrieval and mandatory verified database TLS. The original project and previous database volumes are untouched.
 
 ## Quick start (Windows, macOS, Linux)
 
@@ -87,16 +87,21 @@ if (-not (Test-Path .env)) { "POSTGRES_PASSWORD=$([guid]::NewGuid().ToString('N'
 docker compose up --build -d --wait
 docker compose ps
 Invoke-RestMethod -Uri http://localhost:8080/api/health
+# Only for a fresh, empty database; skip on upgrade from 3.0:
 docker compose exec app python app.py --demo
 ```
 
 If `.env` already exists, add `POSTGRES_PASSWORD` without changing existing values or deleting anything. Use letters/digits for the Compose database password (it is embedded in a URL); do not change it after the PostgreSQL volume initializes unless you also rotate it in PostgreSQL. The application has a separate interactive password for demo accounts. `db` is not published to the host. `skillpulse-postgres` persists the PostgreSQL data. `docker compose down` retains volumes; do not use `down -v` on your local stack. The previous `skillpulse-data` SQLite volume is no longer mounted and is retained separately. There is no automatic data migration. Start with synthetic demo records or create a fresh administrator (`docker compose exec app python app.py --create-admin admin@example.com`).
 
-Open http://localhost:8080/. Health API must report `version: 3.0` and `database: postgresql`. To verify SQL directly: `docker compose exec db psql -U skillpulse -d skillpulse -c "SELECT role, count(*) FROM users GROUP BY role;"`.
+Open http://localhost:8080/. Health API must report `version: 3.1` and `database: postgresql`. To verify SQL directly: `docker compose exec db psql -U skillpulse -d skillpulse -c "SELECT role, count(*) FROM users GROUP BY role;"`.
 
 ### Direct Python with PostgreSQL
 
-Install `python -m pip install -r requirements.txt`, set the `SKILLPULSE_DATABASE_URL` environment variable to a PostgreSQL connection URL, then use the usual CLI commands. For remote servers configure TLS with certificate verification. Do not pass secrets on command lines or commit them. The optional `--db` argument overrides the configured destination; omit it for PostgreSQL. Without a URL the direct Python server falls back to SQLite, so check `/api/health` after startup.
+Install `python -m pip install -r requirements.txt`, set the `SKILLPULSE_DATABASE_URL` environment variable to a PostgreSQL connection URL, then use the usual CLI commands. For remote servers configure TLS with certificate verification. Do not pass secrets on command lines or commit them. In local mode only, `--db` overrides the configured destination. Without a URL the local direct Python server falls back to SQLite. In Azure mode the URL and path overrides are rejected, so the application cannot fall back to a local database.
+
+### Upgrade from 3.0 to 3.1 (existing PostgreSQL volume)
+
+On a clean feature branch, stop the old application if necessary, copy the update files over the existing project, leave `.env` and the PostgreSQL named volume untouched, then run `docker compose up --build -d --wait`. Do not use `down -v` and do not reseed demo users. Confirm `/api/health` returns `3.1` and `postgresql`, and check the existing users. No schema or UI changes are needed.
 
 ## Tests
 
@@ -105,16 +110,16 @@ python -m unittest discover -s tests -v
 node --check static/app.js
 ```
 
-The default suite checks SQLite compatibility. Set `SKILLPULSE_TEST_DATABASE_URL` to a **dedicated empty disposable PostgreSQL database** to run the same HTTP integration tests against PostgreSQL. Never point integration tests at development or production records: the tests create and mutate demo accounts. GitHub Actions provisions a disposable PostgreSQL service and runs both suites, builds the Compose stack and checks PostgreSQL health. PostgreSQL verification is pending until CI runs successfully.
+The default suite checks SQLite compatibility plus offline Key Vault/Managed Identity mocks and fail-closed configuration tests. Set `SKILLPULSE_TEST_DATABASE_URL` to a **dedicated empty disposable PostgreSQL database** to run the same HTTP integration tests against PostgreSQL. Never point integration tests at development or production records: the tests create and mutate demo accounts. GitHub Actions provisions a disposable PostgreSQL service and runs both suites, builds the Compose stack and checks PostgreSQL health. PostgreSQL verification is pending until CI runs successfully.
 
 ## Cloud deployment
 
-See [Azure deployment notes](infra/AZURE-DEPLOYMENT.md). The application can connect to an Azure PostgreSQL Flexible Server with a runtime database URL and verified TLS. Cloud resources, Terraform and CD have not yet been provisioned. The server uses a transaction-scoped advisory lock for PostgreSQL writes to preserve consistent booking counts and audit-chain order; this intentionally limits write concurrency for a small capstone. JSON payloads remain text for compatibility and are cast to JSONB in PostgreSQL queries.
+See [Azure deployment notes](infra/AZURE-DEPLOYMENT.md). Azure mode obtains the application database password from Key Vault via system-assigned Managed Identity, keeps it only in process memory, uses `sslmode=verify-full`, and rejects a configured database URL or local password. Configure the nonsecret `.env.azure.example` template separately from local `.env`. Cloud resources, Terraform and CD have not yet been provisioned. The server uses a transaction-scoped advisory lock for PostgreSQL writes to preserve consistent booking counts and audit-chain order; this intentionally limits write concurrency for a small capstone. JSON payloads remain text for compatibility and are cast to JSONB in PostgreSQL queries.
 
 ## Limitations / verification status
 
-- Version 3.0 Python compilation, JavaScript syntax and 7 SQLite HTTP regression tests passed. PostgreSQL driver/server and Docker were unavailable here; PostgreSQL integration, Compose build, and new GitHub CI run are pending. Browser rendering remains unverified.
-- Version 2.0 Docker and CI were confirmed by the user; version 3.0 has not yet run on the user’s PC or Azure.
+- Version 3.1 Python compilation, JavaScript syntax, 7 SQLite HTTP regression tests and 9 offline security tests passed in the development environment. PostgreSQL driver/server, Azure SDK and Docker were unavailable here; actual 3.1 PostgreSQL integration, Compose build, GitHub CI, live Azure identity/TLS and browser click-through remain pending.
+- Version 3.0 local Compose, PostgreSQL health, 11 tables and four roles were verified by the user; PR #1 was merged. Version 3.1 has not yet run on the user’s PC or Azure.
 - SQLite compatibility and the Python standard-library server are retained; PostgreSQL is now the default in Compose. This is a capstone/development build, not production-hardened infrastructure. The in-process SSE bus sends content-free refresh signals; notifications are persisted and retrieved through per-user APIs.
 - Government sign-in, identity verification, demo persona switching, old static GitHub Pages deployment, old service worker/PWA offline shell and simulated event injection were removed. A normal server-backed application replaces them. QR sharing is retained (use `SKILLPULSE_PUBLIC_URL` for the actual LAN/HTTPS address).
 - Real email verification, password-reset emails, MFA, malware scanning, formal privacy compliance assessment, backups, distributed rate limiting, independent security testing and real provider/hiring platform integrations are not implemented. Resume extraction uses the original simple parser: TXT and DOCX work best; complex or scanned PDFs may fail. PII matching is limited and not a guarantee of de-identification. Resume files and text are not persisted by the new service; detected skills and an audit count are stored.

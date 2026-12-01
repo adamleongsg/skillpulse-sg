@@ -36,6 +36,7 @@ class Integration(unittest.TestCase):
     def test_00_health(self):
         status, health = Client(self.url).call('/api/health')
         self.assertEqual(status, 200)
+        self.assertEqual(health['version'], '3.1')
         self.assertEqual(health['database'], 'postgresql' if db.is_postgres(self.path) else 'sqlite')
     def test_01_auth(self):
         c=Client(self.url);self.assertFalse(c.ws()['authenticated']);self.assertEqual(c.call('/api/jobs',{})[0],401);self.assertEqual(c.call('/api/auth/register',{'email':'x@example.test','password':PW,'full_name':'X','role':'admin'})[0],400);self.assertEqual(c.call('/api/auth/register',{'email':'other@example.test','password':PW,'full_name':'Other','role':'employer','org_name':'Other Company'})[0],201);self.assertEqual(c.call('/api/auth/login',{'email':'other@example.test','password':PW})[0],403);self.assertEqual(c.call('/api/auth/login',{'email':'other@example.test','password':'bad'})[0],401)

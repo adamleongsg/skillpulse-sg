@@ -12,3 +12,6 @@ venv/
 Thumbs.db
 .terraform/
 *.tfstate*
+.env.*
+!.env.example
+!.env.azure.example

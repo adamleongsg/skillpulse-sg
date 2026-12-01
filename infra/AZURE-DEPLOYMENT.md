@@ -1,26 +1,38 @@
-# Azure PostgreSQL deployment — planning guide (SkillPulse SG 3.0)
+# Azure deployment planning guide — SkillPulse SG 3.1
 
-No resources are provisioned by this repository. First sign in to the intended **Azure for Students** account and confirm subscription, remaining credits, free-service eligibility, region restrictions and quotas. Do not use the existing company subscription by accident. The advertised PostgreSQL free allowance is limited to eligible new customers and eligible B1ms compute, storage and backup usage for 12 months; verify your specific subscription in the portal. See https://azure.microsoft.com/en-us/free/students/.
+No Azure resources are provisioned by this repository. Use the intended **Azure for Students** subscription, not the company subscription. Confirm credits, free-service eligibility, region restrictions, quotas and budget before provisioning. Free tier is conditional; budget alerts are not spending caps. Terraform definitions, cloud CD, ingress and monitoring are still to be implemented.
 
 ## Intended configuration
 
-- Dedicated resource group `rg-skillpulse-dev`; choose a region permitted by the student subscription.
-- PostgreSQL Flexible Server, PostgreSQL 16, Burstable B1ms, 32 GiB storage; no HA or geo-redundant backup for the development demo. Review price and free eligibility before creating anything. Set a budget/alerts where supported; alerts do not automatically stop charges.
-- Single application container on an Azure VM or supported container host. ACR or another private image registry if permitted and affordable. Do not expose the Python port 8080 directly to the internet; use HTTPS ingress/reverse proxy.
-- Restrict database networking to the app host/private network. Never enable unrestricted public access to 5432. If temporary public access is needed for setup, allow only the required public client IP and remove that rule afterwards.
-- Create a dedicated database `skillpulse` and a non-server-admin application login with permission to create the app's tables in that database. For production, separate schema migration privileges from runtime privileges. Use a strong independent password. Keep database credentials out of Git, Docker images and workflow logs.
-- Set the following **runtime** environment variables through a trusted secret store/host configuration. Example only (replace placeholders, URL-encode credentials):
+- Dedicated `rg-skillpulse-dev`; choose a permitted region. Azure VM (Ubuntu), private ACR if affordable, PostgreSQL Flexible Server 16 (eligible B1ms/32 GiB only if free allowance applies), Standard Key Vault with Azure RBAC, soft delete and purge protection. Single app container; HTTPS reverse proxy on the VM. Do not expose port 8080 publicly.
+- Restrict PostgreSQL network access to the VM/private network; never open 5432 to the internet. Ensure the VM/container can reach Key Vault HTTPS and the VM managed identity endpoint (IMDS). Configure DNS, routing and vault firewall accordingly. The VM should be dedicated to the app: other code on that VM may also be able to use its identity.
+- Enable a **system-assigned managed identity** on the VM. Grant it **Key Vault Secrets User** on the dedicated app vault (or an appropriately scoped secret assignment). Do not grant secret-write permissions or use a service principal client secret in the app. RBAC propagation may take time. A separate authorized operator provisions the database and writes its app password into Key Vault.
+- Create database `skillpulse` and a non-server-admin `skillpulse_app` login with a strong unique password. As this application initializes its schema at startup, it needs ownership/DDL permissions in its dedicated schema; production should separate schema migrations and runtime privileges. Keep server-admin credentials separate and never grant the VM access to them. Store only the app database password as `postgres-password` in its dedicated vault. Use the portal or a secure secret provisioning workflow; do not enter plaintext in shell history, Git, CI logs, Docker build args or Terraform variables/state. Marking a Terraform value `sensitive` alone does not keep it out of state. Protect remote state and keep it out of Git.
 
-```text
-HOST=0.0.0.0
-PORT=8080
-SKILLPULSE_SECURE_COOKIE=1
-SKILLPULSE_PUBLIC_URL=https://your-app-host/
-SKILLPULSE_DATABASE_URL=postgresql://app_user:URL_ENCODED_PASSWORD@your-server.postgres.database.azure.com:5432/skillpulse?sslmode=verify-full&sslrootcert=/path/to/trusted-ca.pem
+## Azure runtime configuration
+
+Use the application image alone (not the local Compose `db` service). On the VM copy `.env.azure.example` to `.env.azure`, substitute actual nonsecret values, and mount a trusted PostgreSQL CA bundle at the path in `DB_SSLROOTCERT`. Obtain the current trusted root certificates from Microsoft's certificate guidance; do not pin intermediate or leaf certs, disable verification or use the example hostname in production. See:
+- https://learn.microsoft.com/en-us/azure/postgresql/security/security-tls-how-to-connect
+- https://learn.microsoft.com/en-us/azure/key-vault/general/tutorial-python-virtual-machine
+
+Example only, after the image, database, identity and certificate bundle are ready:
+
+```sh
+docker run -d --name skillpulse --restart unless-stopped \
+  --env-file .env.azure \
+  --mount type=bind,src=/opt/skillpulse/certs/azure-postgres-root.pem,dst=/run/certs/azure-postgres-root.pem,readonly \
+  -p 127.0.0.1:8080:8080 \
+  YOUR_REGISTRY/skillpulse:3.1
 ```
 
-Use Microsoft's current PostgreSQL certificate guidance and mount the trusted CA certificate at the stated path in the app container. Do not disable certificate verification. For Azure use the application image alone, not the local Compose `db` service. `/api/health` must return `database: postgresql`, otherwise do not proceed. Startup initializes tables; use `python app.py --create-admin admin@example.com` in the trusted app environment to create an administrator without demo data. Use separate secrets and synthetic test accounts. Verify sign-in, RBAC, data persistence, SSL and backups before opening the app to assessors.
+The mode is explicit (`SKILLPULSE_ENV=azure`). `KEY_VAULT_URL`, `DB_HOST`, `DB_NAME`, `DB_USER`, `DB_SSLROOTCERT` are required. `DB_PASSWORD_SECRET_NAME` defaults to `postgres-password`; port 5432 is required. `SKILLPULSE_SECURE_COOKIE=1` and `SKILLPULSE_PUBLIC_URL=https://...` are required. Do not include `SKILLPULSE_DATABASE_URL`, `POSTGRES_PASSWORD`, `DB_PASSWORD`, `PGPASSWORD` or `PGPASSFILE` in this environment. The local `.env` and local Compose configuration must remain separate. The app accepts only Azure public cloud vault and PostgreSQL FQDNs. It retrieves the secret via `ManagedIdentityCredential` and passes it directly as a psycopg keyword argument; TLS mode is fixed to `verify-full`. Failure to read the vault, invalid config or a failed DB connection prevents startup, without a SQLite or local password fallback. Raw connection exceptions are not shown to HTTP clients. No DB password is returned by the health endpoint.
 
-## Scope and next steps
+The password is cached in process memory; for rotation, coordinate changing the PostgreSQL role password and the Key Vault secret, then restart the application. Existing connections and the cached value do not automatically refresh. Do not print the retrieved secret or enable verbose HTTP SDK logging. The secret is protected at rest in Key Vault, but necessarily exists in app process memory during use.
 
-Terraform resource definitions and CD are intentionally deferred until student-account eligibility, region and budget are confirmed. Add workload identity federation, image version tags, HTTPS, monitoring, backups and restore testing in that stage. This app retains an in-process event bus and rate limiter, a single process, and serialized writes; it is suitable for a small capstone demo, not production or horizontal scaling. Remove unused resources after the demo.
+Provision the HTTPS reverse proxy and firewall before public exposure. Check health from the VM with `curl -fsS http://127.0.0.1:8080/api/health` (expect `version: 3.1`, `database: postgresql`), then check HTTPS externally. Create a real application admin interactively with `docker exec -it skillpulse python app.py --create-admin admin@example.com` using a unique password. Azure mode prohibits `--demo`. Use fictional/synthetic data only for the capstone. Verify actual login, access controls, TLS certificate/hostname checks, database persistence, failure behaviour, and restore before opening access. A live Azure test is required; offline mocks are not proof of Azure RBAC or networking.
+
+## Local environment and next steps
+
+Local Compose still uses the existing `.env`, PostgreSQL volume and port 8080. No Azure SDK network calls are needed locally. Do not change the password of an initialized local volume unless rotating it in PostgreSQL too. Do not use `docker compose down -v` on your own database.
+
+The application uses a single Python process, in-process notifications and rate limiting, and serialized writes. It is a small capstone demo, not a production-hardened horizontally scaled service. Before cloud deployment confirm the student subscription and design/provision Terraform infrastructure; add OIDC, image version tags, monitoring, backup and restore, and an HTTPS ingress. Do not confuse application RBAC with Azure resource RBAC. Remove unused resources after the demo.
