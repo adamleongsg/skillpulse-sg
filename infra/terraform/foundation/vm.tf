@@ -24,6 +24,7 @@ resource "azurerm_public_ip" "app" {
   allocation_method   = "Static"
   sku                 = "Standard"
   ip_version          = "IPv4"
+  domain_name_label   = "skillpulse-dev-12a66522db31"
   tags                = local.tags
 }
 
