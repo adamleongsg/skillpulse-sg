@@ -15,6 +15,7 @@ resource "azurerm_subnet" "app" {
 }
 
 resource "azurerm_subnet" "database" {
+  service_endpoints    = ["Microsoft.Storage"]
   name                 = "snet-postgres-dev"
   resource_group_name  = azurerm_resource_group.main.name
   virtual_network_name = azurerm_virtual_network.main.name
