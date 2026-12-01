@@ -1,5 +1,6 @@
 """SkillPulse SG 3.1: dependency-light HTTP API and role-specific web interface."""
 from __future__ import annotations
+import ipaddress
 import argparse, base64, getpass, json, logging, math, os, re, secrets, sqlite3, time, threading
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from http.cookies import SimpleCookie
@@ -44,7 +45,42 @@ def workspace(c,u):
 class Handler(BaseHTTPRequestHandler):
     db_path=None
     server_version='SkillPulse/3.1'
-    def log_message(self,fmt,*args):logging.info('%s %s',self.client_address[0],fmt%args)
+
+    def client_ip(self):
+        peer = self.client_address[0]
+
+        if os.getenv('SKILLPULSE_ENV') != 'azure':
+            return peer
+
+        trusted_proxy = os.getenv(
+            'SKILLPULSE_TRUSTED_PROXY_IP', ''
+        )
+
+        try:
+            if ipaddress.ip_address(peer) != ipaddress.ip_address(trusted_proxy):
+                return peer
+
+
+            headers = getattr(self, 'headers', None)
+
+            if headers is None:
+                return peer
+
+            values = headers.get_all('X-Real-IP', [])
+            if len(values) != 1:
+                return peer
+
+            value = values[0].strip()
+
+            if '%' in value:
+                return peer
+
+            return str(ipaddress.ip_address(value))
+
+        except (ValueError, TypeError):
+            return peer
+
+    def log_message(self,fmt,*args):logging.info('%s %s',self.client_ip(),fmt%args)
     def respond(self,status,data,headers=None,ctype='application/json; charset=utf-8'):
         raw=json.dumps(data,ensure_ascii=False,allow_nan=False).encode() if ctype.startswith('application/json') else data
         self.send_response(status);self.send_header('Content-Type',ctype);self.send_header('Content-Length',str(len(raw)));self.send_header('Cache-Control','no-store');self.send_header('X-Content-Type-Options','nosniff');self.send_header('Referrer-Policy','no-referrer');self.send_header('X-Frame-Options','DENY');self.send_header('Content-Security-Policy',"default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'")
@@ -54,11 +90,99 @@ class Handler(BaseHTTPRequestHandler):
         try:c=SimpleCookie(self.headers.get('Cookie',''));return c['sp_session'].value if 'sp_session' in c else None
         except Exception:return None
     def cookie(self,t,clear=False):return f'sp_session={t}; Path=/; HttpOnly; SameSite=Strict; Max-Age={0 if clear else 28800}'+('; Secure' if os.getenv('SKILLPULSE_SECURE_COOKIE')=='1' else '')
+
+
     def body(self):
-        require(self.headers.get('X-SkillPulse-Request')=='1','Request header required',403)
-        require(self.headers.get('Content-Type','').split(';')[0]=='application/json','JSON required',415)
-        n=int(self.headers.get('Content-Length','0'));require(0<n<=2_000_000,'Invalid request size',413)
-        x=json.loads(self.rfile.read(n));require(isinstance(x,dict),'JSON object required',400);return x
+        self.close_connection = True
+
+        require(
+            not self.headers.get_all('Transfer-Encoding', []),
+            'Transfer encoding is not supported',
+            400,
+        )
+
+        lengths = self.headers.get_all('Content-Length', [])
+
+        require(
+            len(lengths) == 1,
+            'Exactly one Content-Length header required',
+            400,
+        )
+
+        length = lengths[0].strip()
+
+        require(
+            re.fullmatch(r'[0-9]{1,7}', length),
+            'Invalid request size',
+            413,
+        )
+
+        n = int(length)
+
+        require(
+            0 < n <= 2_000_000,
+            'Invalid request size',
+            413,
+        )
+
+        raw = bytearray()
+        deadline = time.monotonic() + 10
+        previous_timeout = self.connection.gettimeout()
+
+        try:
+            while len(raw) < n:
+                remaining_time = deadline - time.monotonic()
+
+                require(
+                    remaining_time > 0,
+                    'Request body timeout',
+                    408,
+                )
+
+                self.connection.settimeout(remaining_time)
+
+                chunk = self.rfile.read1(
+                    min(65536, n - len(raw))
+                )
+
+                require(
+                    bool(chunk),
+                    'Incomplete request body',
+                    400,
+                )
+
+                raw.extend(chunk)
+
+        except TimeoutError:
+            raise APIError(408, 'Request body timeout') from None
+
+        finally:
+            self.connection.settimeout(previous_timeout)
+
+        require(
+            self.headers.get_all('X-SkillPulse-Request', []) == ['1'],
+            'Request header required',
+            403,
+        )
+
+        require(
+            self.headers.get('Content-Type', '').split(';')[0]
+            == 'application/json',
+            'JSON required',
+            415,
+        )
+
+        x = json.loads(raw)
+
+        require(
+            isinstance(x, dict),
+            'JSON object required',
+            400,
+        )
+
+        return x
+
+
     def handle_error(self,e):
         if isinstance(e,APIError):self.respond(e.status,{'error':str(e)})
         elif db.integrity_error(e):self.respond(409,{'error':'Record already exists or conflicts with existing data.'})
@@ -107,7 +231,7 @@ class Handler(BaseHTTPRequestHandler):
             b=self.body();headers={};status=200
             with db.connect(self.db_path,write=True) as c:
                 if p in ('/api/auth/register','/api/auth/login'):
-                    key=self.client_address[0];now=time.monotonic()
+                    key=self.client_ip();now=time.monotonic()
                     with RATE_LOCK:
                         if len(RATE)>10000:RATE.clear()
                         recent=[t for t in RATE.get(key,[]) if now-t<60];require(len(recent)<12,'Too many attempts. Try again in a minute.',429);RATE[key]=recent+[now]
@@ -141,12 +265,109 @@ class Handler(BaseHTTPRequestHandler):
                 if b.get('preferred_work_mode') in ('Hybrid','Remote','On-site'):profile['preferred_work_mode']=b['preferred_work_mode']
                 if 'discoverable' in b:profile['discoverable']=b['discoverable'] is True
             c.execute('UPDATE users SET profile=? WHERE id=?',(json.dumps(profile),uid));action='PROFILE_UPDATED'
-        elif p=='/api/resume/upload':
-            role(u,'candidate');filename=Path(textval(b.get('filename'),120)).name;require(Path(filename).suffix.lower() in ('.txt','.md','.docx','.pdf'),'Use TXT, MD, DOCX or PDF',400);raw=base64.b64decode(b.get('content_base64',''),validate=True);require(0<len(raw)<=1_000_000,'Resume must be under 1 MB',400)
-            if filename.lower().endswith('.docx'):
-                import io,zipfile
-                with zipfile.ZipFile(io.BytesIO(raw)) as z:require(z.getinfo('word/document.xml').file_size<=3_000_000,'Document too large',400)
-            txt=resume_parser.extract_text_from_bytes(filename,raw);require(txt.strip(),'No readable text found',400);scan=resume_parser.scan_resume_text(filename,txt);profile=json.loads(get_one(c,'users',uid)['profile']);merged={x['name'].lower():x for x in profile['skills']};merged.update({x['name'].lower():x for x in scan['extracted_skills']});profile['skills']=list(merged.values())[:100];c.execute('UPDATE users SET profile=? WHERE id=?',(json.dumps(profile),uid));action='RESUME_SCANNED';detail=f"{len(scan['extracted_skills'])} skills detected";result={'scan':{'extracted_skills':scan['extracted_skills'],'pii_redacted_count':scan['pii_redacted_count']}}
+
+
+        elif p == '/api/resume/upload':
+            role(u, 'candidate')
+
+            require(
+                isinstance(b.get('filename'), str),
+                'Invalid resume filename',
+                400,
+            )
+
+            filename = Path(
+                textval(b.get('filename'), 120)
+            ).name
+
+            require(
+                Path(filename).suffix.lower()
+                in ('.txt', '.md', '.docx', '.pdf'),
+                'Use TXT, MD, DOCX or PDF',
+                400,
+            )
+
+            encoded = b.get('content_base64')
+
+            require(
+                isinstance(encoded, str) and bool(encoded),
+                'Invalid resume content',
+                400,
+            )
+
+            try:
+                raw = base64.b64decode(
+                    encoded,
+                    validate=True,
+                )
+            except ValueError:
+                raise APIError(
+                    400,
+                    'Invalid resume encoding',
+                ) from None
+
+            require(
+                0 < len(raw) <= resume_parser.MAX_RESUME_BYTES,
+                'Resume must be under 1 MB',
+                400,
+            )
+
+            try:
+                txt = resume_parser.extract_text_from_bytes(
+                    filename,
+                    raw,
+                )
+            except ValueError:
+                raise APIError(
+                    400,
+                    'Invalid, unsupported or oversized resume document',
+                ) from None
+
+            scan = resume_parser.scan_resume_text(
+                filename,
+                txt,
+            )
+
+            profile = json.loads(
+                get_one(c, 'users', uid)['profile']
+            )
+
+            merged = {
+                x['name'].lower(): x
+                for x in profile['skills']
+            }
+
+            merged.update({
+                x['name'].lower(): x
+                for x in scan['extracted_skills']
+            })
+
+            profile['skills'] = list(
+                merged.values()
+            )[:100]
+
+            c.execute(
+                'UPDATE users SET profile=? WHERE id=?',
+                (json.dumps(profile), uid),
+            )
+
+            action = 'RESUME_SCANNED'
+            detail = (
+                f"{len(scan['extracted_skills'])} "
+                "skills detected"
+            )
+
+            result = {
+                'scan': {
+                    'extracted_skills':
+                        scan['extracted_skills'],
+                    'pii_redacted_count':
+                        scan['pii_redacted_count'],
+                }
+            }
+
+
+
         elif p=='/api/jobs':
             role(u,'employer');title=textval(b.get('title'));req=skills(b.get('skills',''));require(title and req,'Job title and skills required',400);low=number(b.get('salary_min_sgd'),0,100000);high=number(b.get('salary_max_sgd'),low,100000);mode=b.get('work_mode');require(mode in ('Hybrid','Remote','On-site'),'Invalid work mode',400)
             j={'title':title,'company':u['org_name'],'sector':textval(b.get('sector')),'district':textval(b.get('district')),'work_mode':mode,'salary_min_sgd':low,'salary_max_sgd':high,'summary':textval(b.get('summary'),3000),'required_skills':[{'name':s,'weight':1.6,'category':'core'} for s in req]};jid=c.execute('INSERT INTO jobs(owner_id,data) VALUES(?,?) RETURNING id',(uid,json.dumps(j))).fetchone()['id'];j['id']=jid;courses=db.catalog(c,'courses')
