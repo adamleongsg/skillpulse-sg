@@ -1,11 +1,7 @@
-test_01_auth (test_app.Integration.test_01_auth) ... ok
-test_02_matching_and_resume (test_app.Integration.test_02_matching_and_resume) ... ok
-test_03_jobs_and_ownership (test_app.Integration.test_03_jobs_and_ownership) ... ok
-test_04_courses_and_bookings (test_app.Integration.test_04_courses_and_bookings) ... ok
-test_05_rfq (test_app.Integration.test_05_rfq) ... ok
-test_06_session_and_audit (test_app.Integration.test_06_session_and_audit) ... ok
-
-----------------------------------------------------------------------
-Ran 6 tests in 1.788s
-
-OK
+SkillPulse SG 3.0 — verification
+PASS: Python compileall
+PASS: JavaScript syntax (node --check static/app.js)
+PASS: 7 HTTP integration tests on SQLite (regression compatibility)
+PENDING: PostgreSQL integration tests, new Docker/Compose build and smoke test, GitHub Actions run, Azure deployment, browser click-through.
+Reason: PostgreSQL server, psycopg driver and Docker are unavailable in this environment; dependency installation could not resolve the package. CI is configured to exercise PostgreSQL 16 using a disposable database.
+No existing SQLite data was migrated or removed.

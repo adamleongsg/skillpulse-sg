@@ -1,4 +1,4 @@
-import base64, json, tempfile, threading, unittest, urllib.request, urllib.error, http.cookiejar, sqlite3
+import os, base64, json, tempfile, threading, unittest, urllib.request, urllib.error, http.cookiejar, sqlite3
 from pathlib import Path
 import app, database as db
 
@@ -18,12 +18,25 @@ PW='Test-only-Password-2026!'
 class Integration(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
-        cls.tmp=tempfile.TemporaryDirectory();cls.path=Path(cls.tmp.name)/'test.db';db.init_db(cls.path);app.seed_demo(cls.path,PW)
+        cls.tmp=tempfile.TemporaryDirectory();cls.path=Path(cls.tmp.name)/'test.db'
+        # Use a dedicated, empty disposable database, never a real deployment.
+        if os.getenv('SKILLPULSE_TEST_DATABASE_URL'):
+            cls.path=os.environ['SKILLPULSE_TEST_DATABASE_URL']
+            if not db.is_postgres(cls.path): raise ValueError('Expected PostgreSQL test URL')
+        db.init_db(cls.path)
+        with db.connect(cls.path) as c:
+            if c.execute('SELECT COUNT(*) AS count FROM users').fetchone()['count']:
+                raise RuntimeError('Test database must be empty; refusing to alter existing users')
+        app.seed_demo(cls.path,PW)
         cls.server=app.create_server('127.0.0.1',0,cls.path);cls.thread=threading.Thread(target=cls.server.serve_forever,daemon=True);cls.thread.start();cls.url=f'http://127.0.0.1:{cls.server.server_port}'
         cls.clients={r:Client(cls.url) for r in ('candidate','vendor','employer','admin')}
         for r,c in cls.clients.items():assert c.login(r)[0]==200
     @classmethod
     def tearDownClass(cls):cls.server.shutdown();cls.server.server_close();cls.thread.join();cls.tmp.cleanup()
+    def test_00_health(self):
+        status, health = Client(self.url).call('/api/health')
+        self.assertEqual(status, 200)
+        self.assertEqual(health['database'], 'postgresql' if db.is_postgres(self.path) else 'sqlite')
     def test_01_auth(self):
         c=Client(self.url);self.assertFalse(c.ws()['authenticated']);self.assertEqual(c.call('/api/jobs',{})[0],401);self.assertEqual(c.call('/api/auth/register',{'email':'x@example.test','password':PW,'full_name':'X','role':'admin'})[0],400);self.assertEqual(c.call('/api/auth/register',{'email':'other@example.test','password':PW,'full_name':'Other','role':'employer','org_name':'Other Company'})[0],201);self.assertEqual(c.call('/api/auth/login',{'email':'other@example.test','password':PW})[0],403);self.assertEqual(c.call('/api/auth/login',{'email':'other@example.test','password':'bad'})[0],401)
         a=self.clients['admin'];uid=next(u['id'] for u in a.ws()['users'] if u['email']=='other@example.test');self.assertEqual(a.call(f'/api/admin/users/{uid}/status',{'status':'active'})[0],200);self.assertEqual(c.call('/api/auth/login',{'email':'other@example.test','password':PW})[0],200);self.other=c;Integration.other=c

@@ -1,4 +1,4 @@
-"""SkillPulse SG 2.0: dependency-light HTTP API and role-specific web interface."""
+"""SkillPulse SG 3.0: dependency-light HTTP API and role-specific web interface."""
 from __future__ import annotations
 import argparse, base64, getpass, json, logging, math, os, re, secrets, sqlite3, time, threading
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -37,12 +37,12 @@ def workspace(c,u):
     elif r=='vendor':
         out.update(courses=[x for x in courses if x['owner_id']==uid],bookings=db.rows(c,"SELECT b.*,u.full_name,u.email,json_extract(co.data,'$.title') course_title FROM bookings b JOIN courses co ON co.id=b.course_id JOIN users u ON u.id=b.user_id WHERE co.owner_id=? ORDER BY b.id DESC",(uid,)),rfqs=db.rows(c,'SELECT r.*,u.org_name FROM rfqs r JOIN users u ON u.id=r.owner_id ORDER BY r.id DESC'),quotes=db.rows(c,'SELECT * FROM quotes WHERE vendor_id=?',(uid,)))
     else:
-        out.update(users=db.rows(c,'SELECT id,email,full_name,role,status,org_name,created_at FROM users ORDER BY created_at DESC'),audit=db.audit_report(c),metrics={t:c.execute(f'SELECT COUNT(*) FROM {t}').fetchone()[0] for t in ('users','jobs','courses','applications','bookings','rfqs')})
+        out.update(users=db.rows(c,'SELECT id,email,full_name,role,status,org_name,created_at FROM users ORDER BY created_at DESC'),audit=db.audit_report(c),metrics={t:c.execute(f'SELECT COUNT(*) AS count FROM {t}').fetchone()['count'] for t in ('users','jobs','courses','applications','bookings','rfqs')})
     return out
 
 class Handler(BaseHTTPRequestHandler):
     db_path=None
-    server_version='SkillPulse/2.0'
+    server_version='SkillPulse/3.0'
     def log_message(self,fmt,*args):logging.info('%s %s',self.client_address[0],fmt%args)
     def respond(self,status,data,headers=None,ctype='application/json; charset=utf-8'):
         raw=json.dumps(data,ensure_ascii=False,allow_nan=False).encode() if ctype.startswith('application/json') else data
@@ -60,7 +60,7 @@ class Handler(BaseHTTPRequestHandler):
         x=json.loads(self.rfile.read(n));require(isinstance(x,dict),'JSON object required',400);return x
     def handle_error(self,e):
         if isinstance(e,APIError):self.respond(e.status,{'error':str(e)})
-        elif isinstance(e,sqlite3.IntegrityError):self.respond(409,{'error':'Record already exists or conflicts with existing data.'})
+        elif db.integrity_error(e):self.respond(409,{'error':'Record already exists or conflicts with existing data.'})
         elif isinstance(e,(ValueError,TypeError,KeyError,OverflowError)):self.respond(400,{'error':'Invalid input. Check the entered values.'})
         else:logging.exception('Request failed');self.respond(500,{'error':'Unexpected server error'})
     def do_GET(self):
@@ -75,7 +75,7 @@ class Handler(BaseHTTPRequestHandler):
                 return self.respond(200,qr_generator.render_qr_png_bytes(target,scale=5),ctype='image/png')
             if p=='/api/health':
                 with db.connect(self.db_path) as c:c.execute('SELECT 1').fetchone()
-                return self.respond(200,{'status':'ok','version':'2.0'})
+                return self.respond(200,{'status':'ok','version':'3.0','database':'postgresql' if db.is_postgres(self.db_path) else 'sqlite'})
             with db.connect(self.db_path) as c:
                 u=db.current_user(c,self.token())
                 if p=='/api/bootstrap':return self.respond(200,workspace(c,u) if u else {'authenticated':False})
@@ -148,7 +148,7 @@ class Handler(BaseHTTPRequestHandler):
             txt=resume_parser.extract_text_from_bytes(filename,raw);require(txt.strip(),'No readable text found',400);scan=resume_parser.scan_resume_text(filename,txt);profile=json.loads(get_one(c,'users',uid)['profile']);merged={x['name'].lower():x for x in profile['skills']};merged.update({x['name'].lower():x for x in scan['extracted_skills']});profile['skills']=list(merged.values())[:100];c.execute('UPDATE users SET profile=? WHERE id=?',(json.dumps(profile),uid));action='RESUME_SCANNED';detail=f"{len(scan['extracted_skills'])} skills detected";result={'scan':{'extracted_skills':scan['extracted_skills'],'pii_redacted_count':scan['pii_redacted_count']}}
         elif p=='/api/jobs':
             role(u,'employer');title=textval(b.get('title'));req=skills(b.get('skills',''));require(title and req,'Job title and skills required',400);low=number(b.get('salary_min_sgd'),0,100000);high=number(b.get('salary_max_sgd'),low,100000);mode=b.get('work_mode');require(mode in ('Hybrid','Remote','On-site'),'Invalid work mode',400)
-            j={'title':title,'company':u['org_name'],'sector':textval(b.get('sector')),'district':textval(b.get('district')),'work_mode':mode,'salary_min_sgd':low,'salary_max_sgd':high,'summary':textval(b.get('summary'),3000),'required_skills':[{'name':s,'weight':1.6,'category':'core'} for s in req]};jid=c.execute('INSERT INTO jobs(owner_id,data) VALUES(?,?)',(uid,json.dumps(j))).lastrowid;j['id']=jid;courses=db.catalog(c,'courses')
+            j={'title':title,'company':u['org_name'],'sector':textval(b.get('sector')),'district':textval(b.get('district')),'work_mode':mode,'salary_min_sgd':low,'salary_max_sgd':high,'summary':textval(b.get('summary'),3000),'required_skills':[{'name':s,'weight':1.6,'category':'core'} for s in req]};jid=c.execute('INSERT INTO jobs(owner_id,data) VALUES(?,?) RETURNING id',(uid,json.dumps(j))).fetchone()['id'];j['id']=jid;courses=db.catalog(c,'courses')
             for a in c.execute("SELECT a.*,u.profile,u.status FROM alerts a JOIN users u ON u.id=a.user_id WHERE u.status='active'").fetchall():
                 score=matcher.evaluate_job_match(j,json.loads(a['profile']),courses)['match_score'];hay=(title+' '+j['sector']+' '+ ' '.join(req)).lower()
                 if a['keyword'].lower() in hay and score>=a['min_score']:db.notify(c,a['user_id'],f'New match: {title}',f'{score}% match · {u["org_name"]}')
@@ -199,7 +199,7 @@ def create_server(host='127.0.0.1',port=8080,db_path=None):
     server=ThreadingHTTPServer((host,port),BoundHandler);server.daemon_threads=True;return server
 
 def main():
-    p=argparse.ArgumentParser();p.add_argument('--host',default=os.getenv('HOST','127.0.0.1'));p.add_argument('--port',type=int,default=int(os.getenv('PORT','8080')));p.add_argument('--db',default=str(db.DB_PATH));p.add_argument('--create-admin',metavar='EMAIL');p.add_argument('--demo',action='store_true');a=p.parse_args();db.init_db(a.db)
+    p=argparse.ArgumentParser();p.add_argument('--host',default=os.getenv('HOST','127.0.0.1'));p.add_argument('--port',type=int,default=int(os.getenv('PORT','8080')));p.add_argument('--db',default=None,help='Optional SQLite path; otherwise use SKILLPULSE_DATABASE_URL or local SQLite fallback');p.add_argument('--create-admin',metavar='EMAIL');p.add_argument('--demo',action='store_true');a=p.parse_args();db.init_db(a.db)
     if a.create_admin or a.demo:
         password=getpass.getpass('Choose a password (12+ characters): ')
         if a.create_admin:create_admin(a.db,a.create_admin,password);print('Admin created.')

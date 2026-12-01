@@ -1,12 +1,12 @@
-# SkillPulse SG 2.0
+# SkillPulse SG 3.0 — PostgreSQL upgrade
 
 Career & Skills Development Platform — Generation Singapore Cloud Support & DevOps capstone edition.
 
-This is a runnable refactor of the supplied `skill_pulse.zip`, not a static prototype. It retains the original deterministic matching, resume skill scanner, event bus, QR generator and sample job/course catalogue. Authentication, persistence and UI have been redesigned. The original project is untouched.
+This is a runnable refactor of the supplied `skill_pulse.zip`, not a static prototype. It retains the original deterministic matching, resume skill scanner, event bus, QR generator and sample job/course catalogue. Authentication, persistence and UI were redesigned in 2.0. Version 3.0 adds PostgreSQL support while retaining the UI and business features. The original project and previous database volumes are untouched.
 
 ## Quick start (Windows, macOS, Linux)
 
-Install Python 3.10+ (3.12 recommended). There are **no third-party runtime dependencies**. Open a terminal in this directory.
+Install Python 3.10+ (3.12 recommended). Direct Python without a database URL still uses SQLite for backwards compatibility; PostgreSQL uses the psycopg driver in `requirements.txt`. Docker Compose now defaults to PostgreSQL 16. Open a terminal in this directory.
 
 ```sh
 python app.py --demo
@@ -33,7 +33,7 @@ python app.py --db data/clean.db
 
 The admin password is entered interactively. Public registrations can create only candidate, vendor or employer accounts. Candidates become active immediately. Business accounts require admin approval via **Users**. Administrator accounts are provisioned through the CLI, not public registration. An empty database has no job/course listings until business accounts publish them.
 
-The original database schema is incompatible with this release. The application detects the old schema and refuses to overwrite it. Use a new DB path. Existing users and credentials have **not** been migrated.
+The older pre-2.0 SQLite schema is incompatible. Version 2.0 SQLite files remain usable in the compatibility mode, but existing SQLite records are **not migrated** automatically to PostgreSQL. The Compose upgrade initializes a separate database volume; leave the previous volume intact.
 
 ## Features and demo flow
 
@@ -58,7 +58,7 @@ Python threaded HTTP server (app.py)
    |-- resume_parser.py: skill extraction and limited PII masking
    |-- event_bus.py: SSE refresh signals
    |-- qr_generator.py: QR sharing
-   `-- database.py: SQLite, accounts, sessions and business records
+   `-- database.py: PostgreSQL (default Compose), SQLite compatibility, accounts and business records
 ```
 
 Scoring: 75 points weighted skills, 15 salary fit, 10 location/work-mode fit. The old five-point identity/residency verification component has been removed and reassigned to skill alignment. Self-declared skills have a confidence multiplier of 0.75, scanned skills 0.90; the app does not certify credentials. Recommended training gains are projections, not a guarantee. Residency, age and credit balance are self-reported only and used solely for illustrative fee estimates. No official government eligibility, credential, payment or employment verification is performed.
@@ -78,33 +78,44 @@ Scoring: 75 points weighted skills, 15 salary fit, 10 location/work-mode fit. Th
 
 Controls are enforced in the server, not just the UI. Passwords are PBKDF2-HMAC-SHA256 hashed with random salts and 600,000 iterations. Session tokens are random, hashed at rest, expire after eight hours, and are revoked on logout or account status changes. State-changing requests require a custom header and JSON; cookies are HttpOnly and SameSite=Strict. Set `SKILLPULSE_SECURE_COOKIE=1` when deploying behind HTTPS. Login/registration rate limiting is in-process and IP-based. No CORS is enabled. User input is escaped when rendered into HTML. A hash chain makes audit changes detectable but is not an immutable or externally anchored ledger.
 
-## Docker (requires Docker Engine / Docker Desktop)
+## Docker (recommended PostgreSQL local development)
 
-```sh
-docker compose up --build -d
+From the project folder on Windows PowerShell, stop the old stack first (`docker compose down`, **without -v**, before replacing the files). Keep the existing repository and SQLite volumes. Copy `.env.example` to `.env` if there is no `.env` yet, then set `POSTGRES_PASSWORD` to a long random alphanumeric password. The `.env` file is ignored by Git. For a fresh `.env` you may generate a random password instead:
+
+```powershell
+if (-not (Test-Path .env)) { "POSTGRES_PASSWORD=$([guid]::NewGuid().ToString('N'))$([guid]::NewGuid().ToString('N'))" | Set-Content -Encoding ascii .env }
+docker compose up --build -d --wait
+docker compose ps
+Invoke-RestMethod -Uri http://localhost:8080/api/health
 docker compose exec app python app.py --demo
 ```
 
-Open http://localhost:8080/. The named volume stores SQLite data across restarts. `docker compose down` stops the app without deleting data; `docker compose down -v` destroys the database volume. For a non-demo installation, use `docker compose exec app python app.py --create-admin admin@example.com` instead of `--demo`.
+If `.env` already exists, add `POSTGRES_PASSWORD` without changing existing values or deleting anything. Use letters/digits for the Compose database password (it is embedded in a URL); do not change it after the PostgreSQL volume initializes unless you also rotate it in PostgreSQL. The application has a separate interactive password for demo accounts. `db` is not published to the host. `skillpulse-postgres` persists the PostgreSQL data. `docker compose down` retains volumes; do not use `down -v` on your local stack. The previous `skillpulse-data` SQLite volume is no longer mounted and is retained separately. There is no automatic data migration. Start with synthetic demo records or create a fresh administrator (`docker compose exec app python app.py --create-admin admin@example.com`).
+
+Open http://localhost:8080/. Health API must report `version: 3.0` and `database: postgresql`. To verify SQL directly: `docker compose exec db psql -U skillpulse -d skillpulse -c "SELECT role, count(*) FROM users GROUP BY role;"`.
+
+### Direct Python with PostgreSQL
+
+Install `python -m pip install -r requirements.txt`, set the `SKILLPULSE_DATABASE_URL` environment variable to a PostgreSQL connection URL, then use the usual CLI commands. For remote servers configure TLS with certificate verification. Do not pass secrets on command lines or commit them. The optional `--db` argument overrides the configured destination; omit it for PostgreSQL. Without a URL the direct Python server falls back to SQLite, so check `/api/health` after startup.
 
 ## Tests
 
 ```sh
 python -m unittest discover -s tests -v
-node --check static/app.js  # optional, requires Node.js
+node --check static/app.js
 ```
 
-The automated integration suite starts the actual HTTP server on a temporary port using an isolated temporary database, tests the four roles and checks access/ownership, account approval, resume scan, matching, alerts, applications, bookings, quotes, sessions and audit integrity. GitHub Actions CI is provided in `.github/workflows/ci.yml`; it also builds the Docker image and checks container health when run on GitHub.
+The default suite checks SQLite compatibility. Set `SKILLPULSE_TEST_DATABASE_URL` to a **dedicated empty disposable PostgreSQL database** to run the same HTTP integration tests against PostgreSQL. Never point integration tests at development or production records: the tests create and mutate demo accounts. GitHub Actions provisions a disposable PostgreSQL service and runs both suites, builds the Compose stack and checks PostgreSQL health. PostgreSQL verification is pending until CI runs successfully.
 
 ## Cloud deployment
 
-See [Azure deployment notes](infra/AZURE-DEPLOYMENT.md). The current implementation is designed for a single instance with persistent storage. Keep the SQLite database outside ephemeral container storage. For horizontal scaling, migrate to PostgreSQL and a shared event/session architecture. The CI workflow does not deploy to Azure automatically; cloud resource provisioning, credentials, OIDC, infrastructure as code and CD are separate tasks.
+See [Azure deployment notes](infra/AZURE-DEPLOYMENT.md). The application can connect to an Azure PostgreSQL Flexible Server with a runtime database URL and verified TLS. Cloud resources, Terraform and CD have not yet been provisioned. The server uses a transaction-scoped advisory lock for PostgreSQL writes to preserve consistent booking counts and audit-chain order; this intentionally limits write concurrency for a small capstone. JSON payloads remain text for compatibility and are cast to JSONB in PostgreSQL queries.
 
 ## Limitations / verification status
 
-- Python compilation, JavaScript syntax and HTTP integration tests were run successfully. Browser automation was attempted but the environment blocked Chromium access to the local server (`ERR_BLOCKED_BY_ADMINISTRATOR`). Visual rendering, full browser click-through, screen-reader and mobile testing remain unverified.
-- Docker and Terraform executables were not available in the development environment. Docker build, Compose startup, GitHub Actions and Azure deployment were not executed here.
-- SQLite and the Python standard-library server are retained to minimise installation complexity. This is a capstone/development build, not production-hardened infrastructure. The in-process SSE bus sends content-free refresh signals; notifications are persisted and retrieved through per-user APIs.
+- Version 3.0 Python compilation, JavaScript syntax and 7 SQLite HTTP regression tests passed. PostgreSQL driver/server and Docker were unavailable here; PostgreSQL integration, Compose build, and new GitHub CI run are pending. Browser rendering remains unverified.
+- Version 2.0 Docker and CI were confirmed by the user; version 3.0 has not yet run on the user’s PC or Azure.
+- SQLite compatibility and the Python standard-library server are retained; PostgreSQL is now the default in Compose. This is a capstone/development build, not production-hardened infrastructure. The in-process SSE bus sends content-free refresh signals; notifications are persisted and retrieved through per-user APIs.
 - Government sign-in, identity verification, demo persona switching, old static GitHub Pages deployment, old service worker/PWA offline shell and simulated event injection were removed. A normal server-backed application replaces them. QR sharing is retained (use `SKILLPULSE_PUBLIC_URL` for the actual LAN/HTTPS address).
 - Real email verification, password-reset emails, MFA, malware scanning, formal privacy compliance assessment, backups, distributed rate limiting, independent security testing and real provider/hiring platform integrations are not implemented. Resume extraction uses the original simple parser: TXT and DOCX work best; complex or scanned PDFs may fail. PII matching is limited and not a guarantee of de-identification. Resume files and text are not persisted by the new service; detected skills and an audit count are stored.
 - The original job/course titles are sample content; the demo catalogue uses fictional example account owners, not live listings. Fee rules are illustrative and not current verified government funding policies.
