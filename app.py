@@ -1,4 +1,4 @@
-"""SkillPulse SG 3.0: dependency-light HTTP API and role-specific web interface."""
+"""SkillPulse SG 3.1: dependency-light HTTP API and role-specific web interface."""
 from __future__ import annotations
 import argparse, base64, getpass, json, logging, math, os, re, secrets, sqlite3, time, threading
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -6,6 +6,7 @@ from http.cookies import SimpleCookie
 from pathlib import Path
 from urllib.parse import urlparse, parse_qs
 import database as db
+import secrets_manager as sm
 import matcher, resume_parser, qr_generator
 from event_bus import EventBus
 BASE=Path(__file__).resolve().parent
@@ -42,7 +43,7 @@ def workspace(c,u):
 
 class Handler(BaseHTTPRequestHandler):
     db_path=None
-    server_version='SkillPulse/3.0'
+    server_version='SkillPulse/3.1'
     def log_message(self,fmt,*args):logging.info('%s %s',self.client_address[0],fmt%args)
     def respond(self,status,data,headers=None,ctype='application/json; charset=utf-8'):
         raw=json.dumps(data,ensure_ascii=False,allow_nan=False).encode() if ctype.startswith('application/json') else data
@@ -62,7 +63,7 @@ class Handler(BaseHTTPRequestHandler):
         if isinstance(e,APIError):self.respond(e.status,{'error':str(e)})
         elif db.integrity_error(e):self.respond(409,{'error':'Record already exists or conflicts with existing data.'})
         elif isinstance(e,(ValueError,TypeError,KeyError,OverflowError)):self.respond(400,{'error':'Invalid input. Check the entered values.'})
-        else:logging.exception('Request failed');self.respond(500,{'error':'Unexpected server error'})
+        else:logging.error('Request failed (%s)',type(e).__name__);self.respond(500,{'error':'Unexpected server error'})
     def do_GET(self):
         p=urlparse(self.path).path
         try:
@@ -75,7 +76,7 @@ class Handler(BaseHTTPRequestHandler):
                 return self.respond(200,qr_generator.render_qr_png_bytes(target,scale=5),ctype='image/png')
             if p=='/api/health':
                 with db.connect(self.db_path) as c:c.execute('SELECT 1').fetchone()
-                return self.respond(200,{'status':'ok','version':'3.0','database':'postgresql' if db.is_postgres(self.db_path) else 'sqlite'})
+                return self.respond(200,{'status':'ok','version':'3.1','database':'postgresql' if db.is_postgres(self.db_path) else 'sqlite'})
             with db.connect(self.db_path) as c:
                 u=db.current_user(c,self.token())
                 if p=='/api/bootstrap':return self.respond(200,workspace(c,u) if u else {'authenticated':False})
@@ -193,19 +194,28 @@ def seed_demo(path,password):
             co['provider']='Example Training Academy';seats=co.pop('seats_total');c.execute('INSERT INTO courses(owner_id,data,seats_total) VALUES(?,?,?)',(ids['vendor'],json.dumps(co),seats))
         db.audit(c,ids['admin'],'DEMO_SEEDED','Sample catalogue loaded')
 def create_server(host='127.0.0.1',port=8080,db_path=None):
+    sm.validate_web_security()
     db.init_db(db_path)
     class BoundHandler(Handler):pass
     BoundHandler.db_path=db_path
     server=ThreadingHTTPServer((host,port),BoundHandler);server.daemon_threads=True;return server
 
 def main():
-    p=argparse.ArgumentParser();p.add_argument('--host',default=os.getenv('HOST','127.0.0.1'));p.add_argument('--port',type=int,default=int(os.getenv('PORT','8080')));p.add_argument('--db',default=None,help='Optional SQLite path; otherwise use SKILLPULSE_DATABASE_URL or local SQLite fallback');p.add_argument('--create-admin',metavar='EMAIL');p.add_argument('--demo',action='store_true');a=p.parse_args();db.init_db(a.db)
+    p=argparse.ArgumentParser();p.add_argument('--host',default=os.getenv('HOST','127.0.0.1'));p.add_argument('--port',type=int,default=int(os.getenv('PORT','8080')));p.add_argument('--db',default=None,help='Local mode only: optional database path or URL; forbidden in Azure mode');p.add_argument('--create-admin',metavar='EMAIL');p.add_argument('--demo',action='store_true');a=p.parse_args()
+    try:
+        sm.validate_web_security()
+        if sm.environment() == 'azure' and a.demo:
+            raise sm.CloudConfigurationError('Demo seeding is disabled in Azure mode; use --create-admin.')
+        if a.create_admin or a.demo: db.init_db(a.db)
+        else: s=create_server(a.host,a.port,a.db)
+    except sm.CloudConfigurationError as e:
+        p.exit(1, f'Startup failed: {e}\n')
     if a.create_admin or a.demo:
         password=getpass.getpass('Choose a password (12+ characters): ')
         if a.create_admin:create_admin(a.db,a.create_admin,password);print('Admin created.')
         else:seed_demo(a.db,password);print('Demo accounts created: candidate, vendor, employer, admin @demo.skillpulse.test')
         return
-    logging.basicConfig(level=logging.INFO);s=create_server(a.host,a.port,a.db);print(f'SkillPulse SG: http://{a.host}:{a.port}',flush=True)
+    logging.basicConfig(level=logging.INFO);print(f'SkillPulse SG: http://{a.host}:{a.port}',flush=True)
     try:s.serve_forever()
     except KeyboardInterrupt:pass
     finally:s.server_close()

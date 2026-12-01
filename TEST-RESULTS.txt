@@ -1,7 +1,9 @@
-SkillPulse SG 3.0 — verification
+SkillPulse SG 3.1 — verification
 PASS: Python compileall
 PASS: JavaScript syntax (node --check static/app.js)
-PASS: 7 HTTP integration tests on SQLite (regression compatibility)
-PENDING: PostgreSQL integration tests, new Docker/Compose build and smoke test, GitHub Actions run, Azure deployment, browser click-through.
-Reason: PostgreSQL server, psycopg driver and Docker are unavailable in this environment; dependency installation could not resolve the package. CI is configured to exercise PostgreSQL 16 using a disposable database.
-No existing SQLite data was migrated or removed.
+PASS: 7 HTTP integration tests on SQLite (regression)
+PASS: 9 offline secret/config tests (mocked Azure SDK and database connections)
+User-verified v3.0: local Compose two healthy containers, PostgreSQL 16.16, 11 tables, four roles; PR #1 merged.
+PENDING for v3.1: real PostgreSQL integration, Docker/Compose build, GitHub Actions, live Azure Key Vault/Managed Identity, TLS, browser click-through.
+Reason: this environment lacks PostgreSQL/psycopg, Docker and Azure SDK/credentials. CI runs both database suites and Compose with disposable credentials; no live Azure test is claimed.
+No existing data migrated or removed. Azure infrastructure not provisioned.

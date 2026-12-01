@@ -4,6 +4,7 @@ services:
     ports:
       - "127.0.0.1:8080:8080"
     environment:
+      SKILLPULSE_ENV: "local"
       SKILLPULSE_DATABASE_URL: "postgresql://skillpulse:${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}@db:5432/skillpulse"
       SKILLPULSE_SECURE_COOKIE: "0"
       SKILLPULSE_PUBLIC_URL: "http://localhost:8080/"
