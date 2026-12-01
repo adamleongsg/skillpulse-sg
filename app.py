@@ -1,5 +1,6 @@
 """SkillPulse SG 3.1: dependency-light HTTP API and role-specific web interface."""
 from __future__ import annotations
+import ipaddress
 import argparse, base64, getpass, json, logging, math, os, re, secrets, sqlite3, time, threading
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from http.cookies import SimpleCookie
@@ -44,7 +45,42 @@ def workspace(c,u):
 class Handler(BaseHTTPRequestHandler):
     db_path=None
     server_version='SkillPulse/3.1'
-    def log_message(self,fmt,*args):logging.info('%s %s',self.client_address[0],fmt%args)
+
+    def client_ip(self):
+        peer = self.client_address[0]
+
+        if os.getenv('SKILLPULSE_ENV') != 'azure':
+            return peer
+
+        trusted_proxy = os.getenv(
+            'SKILLPULSE_TRUSTED_PROXY_IP', ''
+        )
+
+        try:
+            if ipaddress.ip_address(peer) != ipaddress.ip_address(trusted_proxy):
+                return peer
+
+
+            headers = getattr(self, 'headers', None)
+
+            if headers is None:
+                return peer
+
+            values = headers.get_all('X-Real-IP', [])
+            if len(values) != 1:
+                return peer
+
+            value = values[0].strip()
+
+            if '%' in value:
+                return peer
+
+            return str(ipaddress.ip_address(value))
+
+        except (ValueError, TypeError):
+            return peer
+
+    def log_message(self,fmt,*args):logging.info('%s %s',self.client_ip(),fmt%args)
     def respond(self,status,data,headers=None,ctype='application/json; charset=utf-8'):
         raw=json.dumps(data,ensure_ascii=False,allow_nan=False).encode() if ctype.startswith('application/json') else data
         self.send_response(status);self.send_header('Content-Type',ctype);self.send_header('Content-Length',str(len(raw)));self.send_header('Cache-Control','no-store');self.send_header('X-Content-Type-Options','nosniff');self.send_header('Referrer-Policy','no-referrer');self.send_header('X-Frame-Options','DENY');self.send_header('Content-Security-Policy',"default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'")
@@ -107,7 +143,7 @@ class Handler(BaseHTTPRequestHandler):
             b=self.body();headers={};status=200
             with db.connect(self.db_path,write=True) as c:
                 if p in ('/api/auth/register','/api/auth/login'):
-                    key=self.client_address[0];now=time.monotonic()
+                    key=self.client_ip();now=time.monotonic()
                     with RATE_LOCK:
                         if len(RATE)>10000:RATE.clear()
                         recent=[t for t in RATE.get(key,[]) if now-t<60];require(len(recent)<12,'Too many attempts. Try again in a minute.',429);RATE[key]=recent+[now]
