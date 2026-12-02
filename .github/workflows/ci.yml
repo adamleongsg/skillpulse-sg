@@ -36,13 +36,15 @@ jobs:
         run: python -m unittest discover -s tests -v
       - name: Check JavaScript syntax
         run: node --check static/app.js
+      - name: Frontend unit tests
+        run: node --test tests/test_markdown.js
       - name: Build and start Compose stack
         env:
           POSTGRES_PASSWORD: CIOnlyLocalComposePassword
         run: docker compose up --build -d --wait --wait-timeout 120
       - name: PostgreSQL container health smoke test
         run: |
-          curl -fsS http://127.0.0.1:8080/api/health | python -c 'import json,sys; x=json.load(sys.stdin); assert x["status"]=="ok" and x["database"]=="postgresql" and x["version"]=="3.1"; print(x)'
+          curl -fsS http://127.0.0.1:8080/api/health | python -c 'import json,sys; x=json.load(sys.stdin); assert x["status"]=="ok" and x["database"]=="postgresql" and x["version"]=="3.2"; print(x)'
       - name: Show Compose logs and clean up disposable resources
         if: always()
         env:

@@ -165,6 +165,8 @@ def evaluate_job_match(
     for miss in missing_skills:
         miss_key = _norm(miss["name"])
         for c in courses:
+            if c.get("status", "active") != "active":
+                continue
             c_skills = [_norm(x) for x in c.get("skills_covered", [])]
             if miss_key in c_skills and c["id"] not in seen_course_ids:
                 seen_course_ids.add(c["id"])
@@ -215,6 +217,8 @@ def rank_jobs_for_user(
     m_norm = (work_mode or "").strip().lower()
 
     for job in jobs:
+        if job.get("status", "active") != "active":
+            continue
         if m_norm and m_norm != "all" and job.get("work_mode", "").lower() != m_norm:
             continue
         if q_norm:

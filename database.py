@@ -1,4 +1,4 @@
-"""PostgreSQL and legacy SQLite storage for SkillPulse SG 3.1."""
+"""PostgreSQL and legacy SQLite storage for SkillPulse SG 3.2."""
 from __future__ import annotations
 import hashlib, hmac, json, os, re, secrets, sqlite3, time, uuid
 from contextlib import contextmanager
@@ -23,11 +23,13 @@ CREATE TABLE IF NOT EXISTS jobs(id INTEGER PRIMARY KEY,owner_id TEXT NOT NULL RE
 CREATE TABLE IF NOT EXISTS courses(id INTEGER PRIMARY KEY,owner_id TEXT NOT NULL REFERENCES users(id),data TEXT NOT NULL,seats_total INTEGER NOT NULL,seats_filled INTEGER NOT NULL DEFAULT 0);
 CREATE TABLE IF NOT EXISTS applications(id INTEGER PRIMARY KEY,user_id TEXT NOT NULL REFERENCES users(id),job_id INTEGER NOT NULL REFERENCES jobs(id),match_score INTEGER NOT NULL,status TEXT NOT NULL DEFAULT 'Submitted',created_at TEXT NOT NULL,UNIQUE(user_id,job_id));
 CREATE TABLE IF NOT EXISTS bookings(id INTEGER PRIMARY KEY,user_id TEXT NOT NULL REFERENCES users(id),course_id INTEGER NOT NULL REFERENCES courses(id),estimated_fee REAL NOT NULL,status TEXT NOT NULL DEFAULT 'Pending',created_at TEXT NOT NULL,UNIQUE(user_id,course_id));
-CREATE TABLE IF NOT EXISTS rfqs(id INTEGER PRIMARY KEY,owner_id TEXT NOT NULL REFERENCES users(id),title TEXT NOT NULL,category TEXT NOT NULL,units INTEGER NOT NULL,budget REAL NOT NULL,created_at TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS rfqs(id INTEGER PRIMARY KEY,owner_id TEXT NOT NULL REFERENCES users(id),title TEXT NOT NULL,category TEXT NOT NULL,units INTEGER NOT NULL,budget REAL NOT NULL,created_at TEXT NOT NULL,description TEXT NOT NULL DEFAULT '');
 CREATE TABLE IF NOT EXISTS quotes(id INTEGER PRIMARY KEY,rfq_id INTEGER NOT NULL REFERENCES rfqs(id),vendor_id TEXT NOT NULL REFERENCES users(id),amount REAL NOT NULL,notes TEXT NOT NULL,created_at TEXT NOT NULL,UNIQUE(rfq_id,vendor_id));
 CREATE TABLE IF NOT EXISTS alerts(id INTEGER PRIMARY KEY,user_id TEXT NOT NULL REFERENCES users(id),keyword TEXT NOT NULL,min_score INTEGER NOT NULL);
 CREATE TABLE IF NOT EXISTS notifications(id INTEGER PRIMARY KEY,user_id TEXT NOT NULL REFERENCES users(id),title TEXT NOT NULL,body TEXT NOT NULL,is_read INTEGER NOT NULL DEFAULT 0,created_at TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS audit_logs(id INTEGER PRIMARY KEY,actor_id TEXT NOT NULL,action TEXT NOT NULL,detail TEXT NOT NULL,prev_hash TEXT NOT NULL,entry_hash TEXT NOT NULL,created_at TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS talent_invitations(id INTEGER PRIMARY KEY,job_id INTEGER NOT NULL REFERENCES jobs(id),candidate_id TEXT NOT NULL REFERENCES users(id),status TEXT NOT NULL DEFAULT 'Pending' CHECK(status IN ('Pending','Applied','Declined','Cancelled')),created_at TEXT NOT NULL,UNIQUE(job_id,candidate_id));
+CREATE INDEX IF NOT EXISTS idx_talent_invitations_candidate ON talent_invitations(candidate_id,id);
 CREATE INDEX IF NOT EXISTS idx_notifications_user ON notifications(user_id,id);
 '''
 
@@ -96,11 +98,17 @@ def init_db(path=None):
         with connect(path,write=True) as c:
             for statement in PG_SCHEMA.split(';'):
                 if statement.strip():c.execute(statement)
+            # Existing RFQs predate descriptions. Additive, repeatable migration.
+            if not c.execute("SELECT 1 FROM information_schema.columns WHERE table_schema=current_schema() AND table_name='rfqs' AND column_name='description'").fetchone():
+                c.execute("ALTER TABLE rfqs ADD COLUMN IF NOT EXISTS description TEXT NOT NULL DEFAULT ''")
     else:
         with connect(path) as c:
             cols={r['name'] for r in c.execute('PRAGMA table_info(users)')}
             if cols and 'password_hash' not in cols: raise RuntimeError('Legacy database detected. Use a new database path; do not overwrite the original.')
             c.execute('PRAGMA journal_mode=WAL');c.executescript(SCHEMA)
+            c.execute('BEGIN IMMEDIATE')
+            if 'description' not in {r['name'] for r in c.execute('PRAGMA table_info(rfqs)')}:
+                c.execute("ALTER TABLE rfqs ADD COLUMN description TEXT NOT NULL DEFAULT ''")
 
 def password_hash(password):
     salt=secrets.token_bytes(16);digest=hashlib.pbkdf2_hmac('sha256',password.encode(),salt,600_000)
