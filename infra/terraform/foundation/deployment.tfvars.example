@@ -1,0 +1,19 @@
+# Copy to deployment.tfvars; values below are examples, not requirements.
+# Choose a supported region, x86-64 VM and PostgreSQL 16 SKU for your environment.
+location                       = "southeastasia"
+deployment_name                = "dev"
+public_dns_label               = null
+vm_size                        = "Standard_B2s"
+vm_disk_size_gb                = 64
+vm_disk_type                   = "StandardSSD_LRS"
+acr_sku                        = "Standard"
+postgres_sku                   = "B_Standard_B1ms"
+postgres_zone                  = null
+postgres_storage_mb            = 32768
+postgres_storage_tier          = null
+postgres_auto_grow             = true
+postgres_backup_retention_days = 7
+key_vault_sku                  = "standard"
+
+# Subscription, tenant, SSH inputs and ephemeral server-admin password
+# are supplied separately. Never put passwords in this file.

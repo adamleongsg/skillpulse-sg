@@ -1,8 +1,7 @@
-# No custom inbound allow rules yet. Azure's default NSG rules deny inbound
-# Internet traffic; VNet and Azure load balancer defaults remain in place.
-# Add restricted SSH and web ingress deliberately during the compute stage.
+# SSH and web rules are defined in vm.tf and web-access.tf.
+# Other Internet ingress remains denied by default.
 resource "azurerm_network_security_group" "app" {
-  name                = "nsg-skillpulse-dev"
+  name                = "nsg-skillpulse-${var.deployment_name}"
   location            = azurerm_resource_group.main.location
   resource_group_name = azurerm_resource_group.main.name
   tags                = local.tags

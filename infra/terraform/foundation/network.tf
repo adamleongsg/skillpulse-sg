@@ -1,5 +1,5 @@
 resource "azurerm_virtual_network" "main" {
-  name                = "vnet-skillpulse-dev"
+  name                = "vnet-skillpulse-${var.deployment_name}"
   location            = azurerm_resource_group.main.location
   resource_group_name = azurerm_resource_group.main.name
   address_space       = ["10.0.0.0/16"]
@@ -7,7 +7,7 @@ resource "azurerm_virtual_network" "main" {
 }
 
 resource "azurerm_subnet" "app" {
-  name                            = "snet-app-dev"
+  name                            = "snet-app-${var.deployment_name}"
   resource_group_name             = azurerm_resource_group.main.name
   virtual_network_name            = azurerm_virtual_network.main.name
   address_prefixes                = ["10.0.1.0/24"]
@@ -16,7 +16,7 @@ resource "azurerm_subnet" "app" {
 
 resource "azurerm_subnet" "database" {
   service_endpoints    = ["Microsoft.Storage"]
-  name                 = "snet-postgres-dev"
+  name                 = "snet-postgres-${var.deployment_name}"
   resource_group_name  = azurerm_resource_group.main.name
   virtual_network_name = azurerm_virtual_network.main.name
   address_prefixes     = ["10.0.2.0/24"]

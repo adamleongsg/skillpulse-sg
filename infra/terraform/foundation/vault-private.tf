@@ -6,7 +6,7 @@ resource "azurerm_private_dns_zone" "vault" {
 }
 
 resource "azurerm_private_dns_zone_virtual_network_link" "vault" {
-  name                  = "link-skillpulse-vault-dev"
+  name                  = "link-skillpulse-vault-${var.deployment_name}"
   resource_group_name   = azurerm_resource_group.main.name
   private_dns_zone_name = azurerm_private_dns_zone.vault.name
   virtual_network_id    = azurerm_virtual_network.main.id
@@ -15,14 +15,14 @@ resource "azurerm_private_dns_zone_virtual_network_link" "vault" {
 }
 
 resource "azurerm_private_endpoint" "vault" {
-  name                = "pe-skillpulse-vault-dev"
+  name                = "pe-skillpulse-vault-${var.deployment_name}"
   location            = azurerm_resource_group.main.location
   resource_group_name = azurerm_resource_group.main.name
   subnet_id           = azurerm_subnet.app.id
   tags                = local.tags
 
   private_service_connection {
-    name                           = "psc-skillpulse-vault-dev"
+    name                           = "psc-skillpulse-vault-${var.deployment_name}"
     private_connection_resource_id = azurerm_key_vault.main.id
     subresource_names              = ["vault"]
     is_manual_connection           = false

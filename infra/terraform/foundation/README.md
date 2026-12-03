@@ -1,37 +1,9 @@
-# SkillPulse SG — Terraform Foundation v1.0
+# SkillPulse SG — Terraform Foundation
 
-Stage 1 only. Designed for Azure for Students, East Asia. No application source files changed.
+Follow the [Azure Deployment Guide](../../AZURE-DEPLOYMENT.md) to deploy a fresh installation. Copy `deployment.tfvars.example` to `deployment.tfvars`, configure your region and resource sizes, and follow the guide to supply subscription, tenant, SSH key, SSH source IP and the ephemeral database administrator password.
 
-## Run on Windows
+The foundation provisions a dedicated resource group, VNet, subnets, NSG, public IP, Linux VM, ACR, private PostgreSQL Flexible Server, Key Vault, private endpoint, private DNS and managed identity roles. The default network is `10.0.0.0/16`; use a dedicated VNet without overlapping connected networks. The application uses the Azure public cloud, x86-64 Ubuntu and PostgreSQL 16.
 
-From the repository root in VS Code PowerShell:
+The `plan-*.ps1` scripts and stage-specific `README-*.md` files are historical development records for the original installation. Do not run those scripts for a fresh deployment.
 
-```powershell
-Set-Location .\infra\terraform\foundation
-powershell -NoProfile -ExecutionPolicy RemoteSigned -File .\plan-foundation.ps1
-```
-
-If the downloaded script is marked as originating from the Internet, inspect it first, then `Unblock-File .\plan-foundation.ps1` and retry. No machine-wide execution policy change is necessary. The script checks the active subscription, refuses competing ARM authentication settings, sets the subscription/tenant IDs from Azure CLI, and runs `fmt`, `init`, `validate`, `plan`. It never applies. The script's name check is a guard, not a substitute for confirming the actual subscription in the Portal. Do not override these values or use the company account.
-
-Expected on a fresh subscription: `Plan: 6 to add, 0 to change, 0 to destroy.` Stop and review unexpected changes or any error. Send the plan summary (redact subscription/tenant IDs); do not upload the binary plan or state. No Azure resource is created by plan. Local state is acceptable for this single-operator foundation; never commit it. Commit `.terraform.lock.hcl` after init. Do not use a different workspace or delete state after deployment. Avoid running concurrent Terraform commands. Remote secured state will be planned before team/CI use.
-
-## Scope
-
-- Resource group `rg-skillpulse-dev`
-- VNet `vnet-skillpulse-dev`, 10.0.0.0/16
-- Application subnet `snet-app-dev`, 10.0.1.0/24 (explicit outbound access to be provided later by the VM public IP)
-- PostgreSQL delegated subnet `snet-postgres-dev`, 10.0.2.0/24
-- Application NSG and subnet association; no custom inbound allow rules yet
-
-No public IP, VM, PostgreSQL instance, ACR, Key Vault, private DNS, storage account or secret is created in this stage. Private DNS is intentionally deferred to the database stage, because it can incur charges. It must be created and linked before the database is deployed. The delegated subnet is not a database server and by itself does not establish private DNS. Later stages will extend this configuration or use separate explicitly managed state boundaries, without duplicating these resources. Do not delete the resource group while later resources exist in it.
-
-Stage 1 has no intended metered compute, public IP or database service. Verify account costs and pricing before apply; this is not a guarantee of zero billing. Budget alerts are not hard spending limits. No credentials or passwords are needed for this configuration; IDs and plans still should not be shared unnecessarily. Database secrets must be provisioned outside ordinary Terraform state unless a verified write-only/ephemeral design is used.
-
-## Validation status
-
-Configuration and resource dependencies reviewed against AzureRM 4.x documentation. Terraform binary/provider not available in the authoring environment, so `terraform fmt`, `init`, `validate` and cloud plan must be executed on the user's Windows workstation. No live Azure deployment was performed.
-
-References:
-- https://registry.terraform.io/providers/hashicorp/azurerm/4.68.0/docs
-- https://learn.microsoft.com/en-us/azure/developer/terraform/azurerm/deploy-postgresql-flexible-server-database
-- https://learn.microsoft.com/en-us/azure/postgresql/network/concepts-networking-private
+For existing installations, retain the original state and values. Review a plan before changing resource names, region or size; changes may replace resources. The original live HTTPS rule may have been created outside Terraform and must be imported or reconciled before applying against that environment. Never commit state, plan files, secret values or private keys. Do not apply this foundation to an existing installation merely to update the app or documentation.
