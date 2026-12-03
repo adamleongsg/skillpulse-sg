@@ -119,6 +119,4 @@ SkillPulse SG Version 3 improves upon the initial application by providing a mor
 
 The improvements address the Capstone Project’s application requirements while delivering more comprehensive recruitment, skills development, training management and business collaboration workflows for all four user roles.
 
-Scope and verification: Version 3 includes enhancements delivered through v3.2. The authentication and RBAC comparisons are based on the team’s description of Version 1. Other sections describe Version 3 enhancements without assuming every feature was absent from Version 1. Infrastructure and DevOps implementation are outside the scope of this document.
-
 [Back to README](../README.md)
