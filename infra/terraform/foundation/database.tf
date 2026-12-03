@@ -15,7 +15,7 @@ resource "azurerm_private_dns_zone" "postgres" {
 }
 
 resource "azurerm_private_dns_zone_virtual_network_link" "postgres" {
-  name                  = "link-skillpulse-postgres-dev"
+  name                  = "link-skillpulse-postgres-${var.deployment_name}"
   resource_group_name   = azurerm_resource_group.main.name
   private_dns_zone_name = azurerm_private_dns_zone.postgres.name
   virtual_network_id    = azurerm_virtual_network.main.id
@@ -24,16 +24,16 @@ resource "azurerm_private_dns_zone_virtual_network_link" "postgres" {
 }
 
 resource "azurerm_postgresql_flexible_server" "main" {
-  zone                              = "1"
-  name                              = "pg-sp-dev-${substr(sha256(var.subscription_id), 0, 12)}"
+  zone                              = var.postgres_zone
+  name                              = "pg-sp-${var.deployment_name}-${local.name_suffix}"
   resource_group_name               = azurerm_resource_group.main.name
   location                          = azurerm_resource_group.main.location
   version                           = "16"
-  sku_name                          = "B_Standard_B1ms"
-  storage_mb                        = 32768
-  storage_tier                      = "P4"
-  auto_grow_enabled                 = false
-  backup_retention_days             = 7
+  sku_name                          = var.postgres_sku
+  storage_mb                        = var.postgres_storage_mb
+  storage_tier                      = var.postgres_storage_tier
+  auto_grow_enabled                 = var.postgres_auto_grow
+  backup_retention_days             = var.postgres_backup_retention_days
   geo_redundant_backup_enabled      = false
   delegated_subnet_id               = azurerm_subnet.database.id
   private_dns_zone_id               = azurerm_private_dns_zone.postgres.id

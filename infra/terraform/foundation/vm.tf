@@ -1,4 +1,4 @@
-# Stage 5: compute and identity only. Do not expose application ports yet.
+# Application compute, SSH access and managed identity.
 variable "vm_ssh_public_key" {
   type        = string
   description = "Existing OpenSSH RSA public key; never supply a private key."
@@ -18,18 +18,18 @@ variable "vm_ssh_source_cidr" {
 }
 
 resource "azurerm_public_ip" "app" {
-  name                = "pip-skillpulse-dev"
+  name                = "pip-skillpulse-${var.deployment_name}"
   resource_group_name = azurerm_resource_group.main.name
   location            = azurerm_resource_group.main.location
   allocation_method   = "Static"
   sku                 = "Standard"
   ip_version          = "IPv4"
-  domain_name_label   = "skillpulse-dev-12a66522db31"
+  domain_name_label   = local.public_dns_label
   tags                = local.tags
 }
 
 resource "azurerm_network_interface" "app" {
-  name                = "nic-skillpulse-dev"
+  name                = "nic-skillpulse-${var.deployment_name}"
   resource_group_name = azurerm_resource_group.main.name
   location            = azurerm_resource_group.main.location
   tags                = local.tags
@@ -58,10 +58,10 @@ resource "azurerm_network_security_rule" "ssh_operator" {
 }
 
 resource "azurerm_linux_virtual_machine" "app" {
-  name                            = "vm-skillpulse-dev"
+  name                            = "vm-skillpulse-${var.deployment_name}"
   resource_group_name             = azurerm_resource_group.main.name
   location                        = azurerm_resource_group.main.location
-  size                            = "Standard_B2ats_v2"
+  size                            = var.vm_size
   admin_username                  = "skillpulseops"
   disable_password_authentication = true
   network_interface_ids           = [azurerm_network_interface.app.id]
@@ -75,10 +75,10 @@ resource "azurerm_linux_virtual_machine" "app" {
   }
 
   os_disk {
-    name                 = "osdisk-skillpulse-dev"
+    name                 = "osdisk-skillpulse-${var.deployment_name}"
     caching              = "ReadWrite"
-    storage_account_type = "Premium_LRS"
-    disk_size_gb         = 64
+    storage_account_type = var.vm_disk_type
+    disk_size_gb         = var.vm_disk_size_gb
   }
 
   source_image_reference {

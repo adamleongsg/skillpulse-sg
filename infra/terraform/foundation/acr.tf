@@ -1,17 +1,16 @@
-# Stage 4: authenticated Standard ACR; no Premium networking or paid tasks.
+# Authenticated ACR; the guide configures registry-level RBAC using Azure CLI.
 resource "azurerm_container_registry" "main" {
-  name                          = "acrspdev${substr(sha256(var.subscription_id), 0, 12)}"
+  name                          = "acrsp${var.deployment_name}${local.name_suffix}"
   resource_group_name           = azurerm_resource_group.main.name
   location                      = azurerm_resource_group.main.location
-  sku                           = "Standard"
+  sku                           = var.acr_sku
   admin_enabled                 = false
   anonymous_pull_enabled        = false
   public_network_access_enabled = true
   tags                          = local.tags
 }
 
-# Initial local image publishing by the same student operator.
-# VM AcrPull and CI AcrPush are separate assignments in later stages.
+# Image publishing by the interactive deployment operator.
 resource "azurerm_role_assignment" "acr_operator" {
   scope                = azurerm_container_registry.main.id
   role_definition_name = "AcrPush"
