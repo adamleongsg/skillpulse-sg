@@ -100,6 +100,4 @@ Quick reference for the primary functions available to each user role.
 
 > Yes = available to the role; — = not a primary function of the role.
 
-> Scope: concise reference based on the supplied v3.2 workspace screenshots and previously documented features. Detailed step-by-step instructions and infrastructure documentation are intentionally excluded.
-
 [Back to README](../README.md)
