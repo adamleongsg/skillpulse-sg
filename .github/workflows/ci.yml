@@ -53,20 +53,56 @@ jobs:
           docker compose logs --tail 100
           docker compose down -v
 
+  deployment_target:
+    name: Determine deployment environment
+    runs-on: ubuntu-latest
 
-  deploy-adam-dev:
-    name: Deploy to Adam DEV
-    needs: test
+    if: github.event_name == 'push'
 
-    if: github.event_name == 'push' && github.ref == 'refs/heads/feature/adam/app-service-migration'
+    permissions: {}
+
+    outputs:
+      target_environment: ${{ steps.select.outputs.target_environment }}
+
+    steps:
+      - name: Select deployment environment
+        id: select
+        shell: bash
+        run: |
+          case "$GITHUB_REF" in
+            refs/heads/feature/adam/dev)
+              target_environment="adam-dev"
+              ;;
+            refs/heads/feature/arun/dev)
+              target_environment="arun-dev"
+              ;;
+            refs/heads/feature/hanita/dev)
+              target_environment="hanita-dev"
+              ;;
+            *)
+              target_environment=""
+              ;;
+          esac
+
+          echo "target_environment=$target_environment" >> "$GITHUB_OUTPUT"
+          echo "Target environment: $target_environment"
+
+  deploy:
+    name: Deploy to ${{ needs.deployment_target.outputs.target_environment }}
+
+    needs:
+      - test
+      - deployment_target
+
+    if: github.event_name == 'push' && needs.deployment_target.outputs.target_environment != ''
 
     runs-on: ubuntu-latest
     timeout-minutes: 30
 
-    environment: adam-dev
+    environment: ${{ needs.deployment_target.outputs.target_environment }}
 
     concurrency:
-      group: deploy-adam-dev
+      group: deploy-${{ needs.deployment_target.outputs.target_environment }}
       cancel-in-progress: false
 
     permissions:
