@@ -1,0 +1,4 @@
+*.tf text eol=lf
+*.hcl text eol=lf
+.gitignore text eol=lf
+.gitattributes text eol=lf
