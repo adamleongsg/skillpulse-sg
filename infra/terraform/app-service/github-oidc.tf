@@ -16,7 +16,7 @@ resource "azurerm_federated_identity_credential" "github_actions" {
 
   issuer   = "https://token.actions.githubusercontent.com"
   audience = ["api://AzureADTokenExchange"]
-  subject  = "repo:adamleongsg/skillpulse-sg:environment:${var.deployment_name}"
+  subject  = "repo:adamleongsg@266286466/skillpulse-sg@1477791055:environment:${var.deployment_name}"
 }
 
 resource "azurerm_role_assignment" "github_acr_push" {
