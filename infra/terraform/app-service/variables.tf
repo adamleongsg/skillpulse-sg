@@ -194,3 +194,9 @@ variable "app_bootstrap_mode" {
   type        = bool
   default     = false
 }
+
+variable "github_cd_enabled" {
+  description = "Enable GitHub Actions deployment identity and OIDC federation."
+  type        = bool
+  default     = false
+}

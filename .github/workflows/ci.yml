@@ -52,3 +52,129 @@ jobs:
         run: |
           docker compose logs --tail 100
           docker compose down -v
+
+
+  deploy-adam-dev:
+    name: Deploy to Adam DEV
+    needs: test
+
+    if: github.event_name == 'push' && github.ref == 'refs/heads/feature/adam/app-service-migration'
+
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+
+    environment: adam-dev
+
+    concurrency:
+      group: deploy-adam-dev
+      cancel-in-progress: false
+
+    permissions:
+      contents: read
+      id-token: write
+
+    env:
+      AZURE_RESOURCE_GROUP: ${{ vars.AZURE_RESOURCE_GROUP }}
+      ACR_NAME: ${{ vars.ACR_NAME }}
+      ACR_LOGIN_SERVER: ${{ vars.ACR_LOGIN_SERVER }}
+      APP_SERVICE_NAME: ${{ vars.APP_SERVICE_NAME }}
+      APP_SERVICE_URL: ${{ vars.APP_SERVICE_URL }}
+
+    steps:
+      - name: Checkout source code
+        uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+
+      - name: Build deployment image
+        run: |
+          docker build \
+            --platform linux/amd64 \
+            --label "org.opencontainers.image.revision=${GITHUB_SHA}" \
+            -t "${ACR_LOGIN_SERVER}/skillpulse:${GITHUB_SHA}" \
+            .
+
+      - name: Authenticate to Azure using OIDC
+        uses: azure/login@v2
+        with:
+          client-id: ${{ secrets.AZURE_CLIENT_ID }}
+          tenant-id: ${{ secrets.AZURE_TENANT_ID }}
+          subscription-id: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
+
+      - name: Verify target App Service configuration
+        run: |
+          configured_image=$(az webapp config show \
+            --name "$APP_SERVICE_NAME" \
+            --resource-group "$AZURE_RESOURCE_GROUP" \
+            --query linuxFxVersion \
+            --output tsv)
+
+          expected_image="DOCKER|${ACR_LOGIN_SERVER}/skillpulse:active"
+
+          if [ "$configured_image" != "$expected_image" ]; then
+            echo "Unexpected App Service image configuration."
+            exit 1
+          fi
+
+      - name: Authenticate to Azure Container Registry
+        run: |
+          az acr login \
+            --name "$ACR_NAME" \
+            --resource-group "$AZURE_RESOURCE_GROUP"
+
+      - name: Push versioned container image
+        run: |
+          docker push "${ACR_LOGIN_SERVER}/skillpulse:${GITHUB_SHA}"
+
+      - name: Promote current branch revision
+        id: promote
+        run: |
+          latest_sha=$(git ls-remote origin "$GITHUB_REF" | cut -f1)
+
+          if [ "$latest_sha" != "$GITHUB_SHA" ]; then
+            echo "A newer commit exists. Skipping deployment."
+            echo "promoted=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+
+          docker tag \
+            "${ACR_LOGIN_SERVER}/skillpulse:${GITHUB_SHA}" \
+            "${ACR_LOGIN_SERVER}/skillpulse:active"
+
+          docker push "${ACR_LOGIN_SERVER}/skillpulse:active"
+
+          echo "promoted=true" >> "$GITHUB_OUTPUT"
+
+      - name: Restart Azure App Service
+        if: steps.promote.outputs.promoted == 'true'
+        run: |
+          az webapp restart \
+            --name "$APP_SERVICE_NAME" \
+            --resource-group "$AZURE_RESOURCE_GROUP"
+
+      - name: Verify deployed application health
+        if: steps.promote.outputs.promoted == 'true'
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          sleep 20
+
+          for attempt in $(seq 1 24); do
+            echo "Health check attempt: $attempt"
+
+            if curl -fsS \
+              --connect-timeout 10 \
+              --max-time 20 \
+              "${APP_SERVICE_URL}/api/health" \
+              | python3 -c 'import json,sys; x=json.load(sys.stdin); assert x["status"]=="ok" and x["database"]=="postgresql"; print(x)'; then
+
+              echo "Application health check passed."
+              exit 0
+            fi
+
+            sleep 15
+          done
+
+          echo "Application health check failed."
+          exit 1
