@@ -46,15 +46,68 @@ Each environment is designed to use its own Azure resources rather than sharing 
 
 This separation reduces the risk of development mistakes affecting production or other developers. Development and production do not use the same databases or credentials.
 
-## 5. Shared GitHub Repository and Branching Strategy
+## 5. Git Branching and CI/CD Workflow
 
-All team members collaborate through a single GitHub repository. Each member works on their assigned development branch while the `main` branch contains the code intended for production.
+All team members share one GitHub repository. Each member has a separate development branch and can work on new features without affecting the Production environment or another member's DEV environment.
 
-The GitHub Actions workflow explicitly maps each configured branch to its corresponding deployment environment.
+![Git Branching and CI/CD Workflow](images/SkillPulse_SG_Branch_CICD_Workflow.png)
 
-Changes made to a development branch are deployed to that member's testing environment rather than the production website.
+The diagram shows how Member 1 develops and tests changes before merging them into the shared Production branch. Members 2 and 3 can follow the same workflow once their environments are configured.
 
-Once development and testing are complete, the member submits a pull request to propose changes to `main`.
+### 5.1 Main Branch
+
+The `main` branch is the shared Production branch. It contains application code intended for production.
+
+When changes are merged into `main`, GitHub Actions automatically runs the CI tests and deploys the application to the Production Azure environment if the tests and deployment checks pass.
+
+### 5.2 Individual Development Branches
+
+Each team member has a separate development and deployment branch.
+
+| Git branch (example) | Deployment environment |
+|---|---|
+| `feature/member1/dev` | Member 1 DEV |
+| `feature/member2/dev` | Member 2 DEV |
+| `feature/member3/dev` | Member 3 DEV |
+| `main` | Production |
+
+The member numbers are used in the diagram as examples. In our repository, the assigned branches are `feature/adam/dev`, `feature/arun/dev` and `feature/hanita/dev`. Each member configures their own GitHub environment and Azure resources before deploying.
+
+Each member's DEV branch acts as their personal integration branch. GitHub Actions maps each configured deployment branch to its own environment.
+
+### 5.3 Feature and Testing Branches
+
+Team members can create additional branches from their own DEV branch to work on new features, bug fixes or experiments.
+
+For example, Member 1 creates:
+
+- `feature/member1/testing1`
+- `feature/member1/testing2`
+
+Changes pushed to these testing branches do not automatically deploy to Azure under our current workflow. This allows Member 1 to continue developing without changing the application already running in their DEV environment.
+
+Use separate branch names such as `feature/member1/testing1`, not `feature/member1/dev/testing1`. Git does not allow the latter to coexist with `feature/member1/dev`.
+
+### 5.4 Merge into the Development Branch
+
+When Testing1 is ready, Member 1 merges `feature/member1/testing1` into `feature/member1/dev` and pushes the changes to GitHub.
+
+GitHub Actions automatically:
+
+1. Runs the application tests.
+2. Builds the Docker image.
+3. Pushes the image to Member 1's Azure Container Registry.
+4. Deploys the application to Member 1's Azure App Service if the tests, build and deployment checks pass.
+
+Member 1 can then test the updated application in their own Azure environment while continuing to work on Testing2.
+
+### 5.5 Merge into the Main Branch
+
+After testing is complete, Member 1 creates a pull request to merge `feature/member1/dev` into `main`.
+
+Once the required reviews and checks have passed, the changes can be merged. The push to `main` triggers GitHub Actions to test, build and deploy the updated application to the Production Azure environment.
+
+The same process applies to Members 2 and 3. Their work is tested in their own DEV environments before it is proposed for release to Production.
 
 ## 6. Automated CI/CD Workflow
 
