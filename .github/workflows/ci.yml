@@ -70,6 +70,9 @@ jobs:
         shell: bash
         run: |
           case "$GITHUB_REF" in
+            refs/heads/main)
+              target_environment="production"
+              ;;
             refs/heads/feature/adam/dev)
               target_environment="adam-dev"
               ;;
