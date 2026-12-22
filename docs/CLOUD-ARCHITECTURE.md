@@ -1,51 +1,190 @@
-# SkillPulse SG — Azure Cloud Architecture
+# SkillPulse SG — Production Infrastructure
 
-SkillPulse SG runs as a Docker container on an Azure Virtual Machine, with managed PostgreSQL for persistent data and Key Vault for secure credential storage.
+## 1. Overview
+
+SkillPulse SG is a cloud-hosted web application deployed on Microsoft Azure in
+the East Asia region.
+
+The production infrastructure is designed to achieve four main objectives:
+
+- Secure application access and data protection.
+- Reliable application operation and operational visibility.
+- Reduced infrastructure maintenance.
+- Consistent and repeatable infrastructure management.
 
 ![SkillPulse SG Azure architecture](images/azure-architecture.png)
 
-## 1. Azure infrastructure
+## 2. Application Access and Hosting
 
-| Component | Main function | Why we use it |
-| --- | --- | --- |
-| Azure Virtual Machine (VM) | Hosts Nginx and Docker. | Provides control over the application environment. |
-| Azure Container Registry (ACR) | Stores versioned Docker images. | Enables authenticated, consistent deployments. |
-| Azure Database for PostgreSQL Flexible Server | Stores user accounts and business data. | Provides persistent storage with reduced database administration. |
-| Azure Key Vault | Stores the database password. | Keeps credentials out of source code and images. |
-| Managed Identity & Azure RBAC | Authorise the VM to pull images and read secrets. | Avoid storing Azure credentials and limit permissions. |
-| Virtual Network (VNet) & Subnets | Separate application and database resources. | Provide network isolation and private connectivity. |
-| Network Security Group (NSG) | Controls network traffic. | Restricts access to authorised ports and sources. |
-| Private Endpoint & Private DNS | Enable private Key Vault access and private service name resolution. | Keep database and vault connections private. |
-| Public IP & Network Interface | Connect the VM to the internet and VNet. | Enable public website access and private network communication. |
-| Managed Disk & Docker Volume | Store the VM operating system and local application files. | Preserve storage across container replacement. |
-| Resource Group | Groups Azure resources. | Simplifies resource management. |
+Users access SkillPulse SG through its custom domain:
 
-Key Vault and ACR are managed services outside the VNet. The Key Vault private endpoint is in the application subnet; PostgreSQL uses a dedicated delegated subnet. ACR uses authenticated access through its public service endpoint.
+https://skillpulse.adamleong.sg
 
-## 2. Application access
+All application access is secured through HTTPS, protecting information
+exchanged between users and the Azure App Service front end.
 
-| Component | Main function | Why we use it |
-| --- | --- | --- |
-| Cloudflare DNS | Resolves the website domain to the Azure public endpoint (DNS-only). | Simplifies custom domain management. |
-| HTTPS / TLS | Encrypts browser traffic and database connections. | Protects data in transit. |
-| Nginx | Handles HTTPS and forwards requests to localhost:8080. | Keeps the application port off the public internet. |
-| Docker Container | Runs SkillPulse SG as a non-root process. | Provides isolation and consistent application releases. |
+Azure App Service hosts the containerized Python Flask application, while
+the App Service Plan provides the necessary computing resources.
 
-## 3. Development & DevOps
+We selected Azure App Service instead of traditional virtual machines because
+it reduces the responsibility of managing operating systems, server
+maintenance and the application hosting infrastructure.
 
-| Tool | Main function | Why we use it |
-| --- | --- | --- |
-| GitHub | Stores source code and infrastructure configuration. | Supports version control and collaboration. |
-| GitHub Actions | Runs automated CI tests and container checks. | Detects regressions before deployment. |
-| Docker | Builds application images. | Keeps development and deployment environments consistent. |
-| Docker Scout | Scans container images for vulnerabilities. | Identifies known security risks. |
-| Terraform | Provisions Azure infrastructure as code. | Supports repeatable, configurable deployments. |
+## 3. Network Architecture
 
-**Deployment flow:** GitHub → GitHub Actions (automated CI) → local Docker build and scan → ACR → Azure VM (manual CD).
+The production environment uses a dedicated Azure Virtual Network to provide
+private connectivity between the application and its supporting services.
 
-The application uses a single VM, with PostgreSQL backups for recovery preparation.
+| Network | Address Space | Purpose |
+|---|---|---|
+| Production VNet | 10.40.0.0/16 | Private production network |
+| Application Subnet | 10.40.1.0/26 | App Service VNet Integration |
+| PostgreSQL Subnet | 10.40.2.0/24 | Private database connectivity |
+| Private Endpoint Subnet | 10.40.3.0/24 | Private access to Key Vault |
 
-## Related documentation
+Although App Service is publicly accessible through HTTPS, its connections
+to PostgreSQL and Key Vault use the private network.
 
-- [Azure Deployment Guide](../infra/AZURE-DEPLOYMENT.md)
+This separates public application access from internal service communication.
+
+### Network Security
+
+Network Security Groups control communication between the application and
+its supporting services.
+
+The application is permitted to communicate with PostgreSQL through TCP
+port 5432 and Key Vault through HTTPS on TCP port 443.
+
+Unnecessary traffic to these private subnets is restricted through
+configured network security rules.
+
+### Private DNS
+
+Private DNS Zones allow the application to resolve the private network
+addresses of PostgreSQL and Key Vault using their hostnames.
+
+This avoids the need to hardcode private IP addresses in the application.
+
+## 4. Database Management
+
+Azure Database for PostgreSQL Flexible Server provides persistent storage
+for SkillPulse SG's application data.
+
+The production database is deployed within a dedicated private subnet,
+with public network access disabled.
+
+The application connects to PostgreSQL using an encrypted database
+connection and a restricted application database account.
+
+We selected a managed database service to reduce database server
+administration while benefiting from Azure-managed maintenance and
+automated backups.
+
+## 5. Secret Management and Access Control
+
+Azure Key Vault securely stores sensitive information, including the
+PostgreSQL application password.
+
+Instead of storing passwords in source code, container images or GitHub,
+the application retrieves its database credentials from Key Vault.
+
+App Service uses a system-assigned managed identity to authenticate to
+Key Vault, with permissions limited to the required secret access.
+
+A Private Endpoint provides private connectivity to Key Vault, allowing
+its public network access to remain disabled.
+
+This approach reduces the risk of credential exposure and unauthorized
+network access.
+
+## 6. Monitoring and Observability
+
+The production environment uses Azure's monitoring services to help the
+team understand application health and investigate operational issues.
+
+### Azure Monitor
+
+Azure Monitor provides platform metrics from the application, App Service
+Plan, PostgreSQL database and Key Vault.
+
+These metrics help identify application errors, performance issues,
+resource utilization and service availability problems.
+
+### Log Analytics Workspace
+
+Log Analytics Workspace provides centralized storage and analysis of
+diagnostic logs generated by production resources.
+
+The team can use these logs to investigate application failures,
+database issues and Key Vault operations.
+
+### Azure Monitor Workbook
+
+The centralized production monitoring workbook combines Azure Monitor
+Metrics and Log Analytics queries into a single dashboard.
+
+It allows the team to monitor:
+
+- Application requests and response times.
+- HTTP server errors.
+- CPU and memory utilization.
+- PostgreSQL connections and storage utilization.
+- Key Vault availability and audit events.
+
+The workbook improves operational visibility without requiring team
+members to inspect each Azure resource individually.
+
+## 7. Infrastructure as Code
+
+The production infrastructure is provisioned and managed using Terraform.
+
+Infrastructure configurations are defined as code, allowing the team to
+create, maintain and reproduce Azure environments consistently.
+
+Terraform state is stored in a separate Azure Storage Account. This
+allows infrastructure state to be managed independently from the
+application resources.
+
+The main benefits of this approach are:
+
+- Consistent infrastructure configuration.
+- Reduced manual configuration errors.
+- Repeatable deployment across environments.
+- Improved infrastructure change management.
+- Easier infrastructure recovery and maintenance.
+
+## 8. Architecture Design Decisions
+
+| Design Decision | Reason |
+|---|---|
+| Azure App Service | Reduces server maintenance and simplifies application hosting. |
+| Managed PostgreSQL | Reduces database administration and supports automated backups. |
+| Private networking | Protects internal services from direct public access. |
+| Azure Key Vault | Prevents sensitive credentials from being stored in application code. |
+| Managed Identity | Reduces reliance on stored service credentials. |
+| Centralized monitoring | Improves operational visibility and troubleshooting. |
+| Terraform | Supports consistent and repeatable infrastructure management. |
+
+## 9. Future Scalability
+
+The current infrastructure is sized to meet the requirements of the
+SkillPulse SG capstone project while controlling cloud operating costs.
+
+As application usage increases, the App Service Plan and PostgreSQL
+resources can be upgraded based on actual performance and capacity
+requirements.
+
+Additional redundancy, scaling and disaster recovery capabilities can
+also be introduced as business requirements grow.
+
+## 10. Conclusion
+
+The production infrastructure provides a secure and maintainable
+foundation for SkillPulse SG.
+
+By combining managed Azure services, private networking, identity-based
+access control, centralized monitoring and Infrastructure as Code,
+the architecture reduces operational complexity while supporting
+future application growth.
+
 - [Back to README](../README.md)
