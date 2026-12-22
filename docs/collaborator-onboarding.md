@@ -1907,7 +1907,7 @@ Inside your GitHub Environment, locate **Environment variables** and create thes
 
 ### 6.10 — Verify the GitHub Environment configuration
 
-**Once you have retrieved the Azure identifiers from Steps 6.8 and 6.9, send the results to Adam so that he can configure the secrets in your assigned GitHub Environment.**
+**Once you have retrieved the Azure identifiers from Steps 6.8 and 6.9, send the results to the repository owner (in this case, Adam) so that they can configure the secrets and variables in your assigned GitHub Environment.**
 
 Your GitHub Environment should contain:
 
