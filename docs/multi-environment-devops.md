@@ -6,7 +6,7 @@ SkillPulse SG uses a fully isolated multi-environment architecture to support co
 
 All team members share one GitHub repository, but each member can deploy the application to a separate development environment without modifying the live application or another member's infrastructure.
 
-![Fully Isolated Multi-Environment DevOps Architecture](.images/SkillPulse_SG_Presentation_Multi_Environment_DevOps.png)
+![Fully Isolated Multi-Environment DevOps Architecture](images/SkillPulse_SG_Presentation_Multi_Environment_DevOps.png)
 
 ## 2. Why We Chose This Architecture
 
