@@ -13,7 +13,8 @@ This guide shows team members how to set up their own isolated SkillPulse SG dev
 - [Step 7 — Push Your Development Branch and Verify Automated CI/CD Deployment](#step-7--push-your-development-branch-and-verify-automated-cicd-deployment)
 - [Step 8 — Develop and Test the Application](#step-8--develop-and-test-the-application)
 - [Step 9 — Submit a Pull Request and Deploy to Production](#step-9--submit-a-pull-request-and-deploy-to-production)
-
+- [Onboarding Complete](#onboarding-complete)
+  
 ## Azure Architecture Diagram
 
 ![SkillPulse SG production infrastructure](images/onboarding/production-infrastructure.png)
@@ -2243,3 +2244,30 @@ git push
 ```
 
 **Why:** Synchronizing your development branch with the latest `main` branch prepares your environment for the next development task. If new commits are pushed, GitHub Actions will deploy them to your own development environment.
+
+---
+
+## Onboarding Complete
+
+Congratulations! You have successfully completed the SkillPulse SG onboarding process.
+
+You have now:
+
+- Created your own development branch.
+- Deployed your own isolated Azure development environment using Terraform.
+- Configured PostgreSQL, Key Vault and Azure App Service.
+- Connected your GitHub development branch to your Azure resources through CI/CD.
+- Developed, deployed and tested application changes independently.
+- Submitted a pull request and successfully merged your reviewed changes into the production branch.
+- Synchronized your development branch with the latest `main` branch.
+
+Your development environment is now ready for ongoing development.
+
+For future development tasks, you only need to repeat:
+
+- [Step 8 — Develop and Test the Application](#step-8--develop-and-test-the-application)
+- [Step 9 — Submit a Pull Request and Deploy to Production](#step-9--submit-a-pull-request-and-deploy-to-production)
+
+There is no need to repeat Steps 1–7 unless you need to rebuild or reconfigure your development environment.
+
+**You are now ready to contribute to SkillPulse SG independently without affecting other team members' development environments or the production application.**
