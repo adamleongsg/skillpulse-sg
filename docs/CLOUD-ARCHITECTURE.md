@@ -23,8 +23,9 @@ https://skillpulse.adamleong.sg
 All application access is secured through HTTPS, protecting information
 exchanged between users and the Azure App Service front end.
 
-Azure App Service hosts the containerized Python Flask application, while
-the App Service Plan provides the necessary computing resources.
+Azure App Service hosts the containerized Python 3.12 application, which uses
+Python's built-in HTTP server and provides a JSON API. The App Service Plan
+provides the necessary computing resources.
 
 We selected Azure App Service instead of traditional virtual machines because
 it reduces the responsibility of managing operating systems, server
