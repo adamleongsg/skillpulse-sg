@@ -1,8 +1,10 @@
-# SkillPulse SG v3.2 — Azure Deployment Guide
+# SkillPulse SG v3.2 — Legacy VM-Based Azure Deployment Guide
+
+> **Historical reference:** This guide describes the original virtual machine (VM)-based deployment, which has been retired. For the current Azure App Service architecture, see the [Azure Cloud Architecture](../docs/CLOUD-ARCHITECTURE.md). To create a new isolated DEV environment, use the [New Collaborator Onboarding Guide](../docs/collaborator-onboarding.md). To learn how the project migrated from VM to App Service, follow the [App Service Migration Guide](../docs/app-service-migration/README.md). Do not follow the VM deployment instructions against current production resources.
 
 Deploy SkillPulse SG to your own Azure environment using Terraform, Docker, Azure PostgreSQL and Key Vault. This guide assumes a fresh installation. Choose your own Azure subscription, region, resource sizes and hostname. This guide uses the updated, configurable Terraform foundation in this repository.
 
-[Cloud architecture](../docs/CLOUD-ARCHITECTURE.md) · [Local development](../README.md) · [User guide](../docs/USER-GUIDE.md)
+[Current cloud architecture](../docs/CLOUD-ARCHITECTURE.md) · [Local development](../README.md) · [User guide](../docs/USER-GUIDE.md)
 
 ## 1. Prerequisites
 
