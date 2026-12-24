@@ -128,6 +128,8 @@ The environment-specific configuration determines where the image is stored and 
 
 Pull requests run CI tests, while deployment is triggered by a push to a configured deployment branch.
 
+To smoke-test the Hanita development pipeline, push a documentation-only commit to `feature/hanita/dev`. It runs the full checks and deploys to `hanita-dev`; do not use `main` for this test.
+
 ## 7. Production Release Process
 
 Our intended release process is:
